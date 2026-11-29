@@ -1,0 +1,13 @@
+diff --git a/component/timelapse.py b/component/timelapse.py
+index 3aed72b..cff0c3f 100644
+--- a/component/timelapse.py
++++ b/component/timelapse.py
+@@ -67,7 +67,7 @@ class Timelapse:
+ 
+         # Setup default config
+         self.config: Dict[str, Any] = {
+-            'enabled': True,
++            'enabled': False,
+             'mode': "layermacro",
+             'camera': "",
+             'snapshoturl': "http://localhost:8080/?action=snapshot",
