@@ -14,7 +14,7 @@ SRC_URI = " \
     file://canvas_rfid.cfg \
 "
 
-SRCREV = "ca4af1264a12ea9eb65ae1e0ee2d19fc8900ef79"
+SRCREV = "b1e8e18ba0a155440f5903b6e1a7c07dd4ba7bc4"
 
 DEPENDS = " \
     python3-native \
@@ -73,8 +73,13 @@ FILES:${PN} = " \
     ${datadir}/klipper/klippy/extras/AFC_OAMS.py \
     ${datadir}/klipper/klippy/extras/AFC_Claymore.py \
     ${datadir}/klipper/klippy/extras/AFC_EMU.py \
+    ${datadir}/klipper/klippy/extras/AFC_ACE.py \
+    ${datadir}/klipper/klippy/extras/AFC_ACE2.py \
+    ${datadir}/klipper/klippy/extras/AFC_CFS.py \
     ${sysconfdir}/klipper/config/extras-readonly/afc.cfg \
     ${sysconfdir}/klipper/config/extras-readonly/canvas.cfg \
     ${sysconfdir}/klipper/config/extras-readonly/boxturtle.cfg \
     ${sysconfdir}/klipper/config/extras-readonly/canvas_rfid.cfg \
+    ${datadir}/klipper/klippy/extras/temperature_ace.py \
+    ${datadir}/klipper/klippy/extras/temperature_afc.py \
 "
