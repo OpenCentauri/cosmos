@@ -12,6 +12,7 @@ SRCREV = "c7fff11e542b95e0e15b8bb1443cea8159ac0274"
 SRC_URI = " \
     git://github.com/mainsail-crew/moonraker-timelapse.git;protocol=https;branch=main \
     file://0001-Default-timelapse-to-disabled.patch \
+    file://0002-Reduce-ffmpeg-memory-and-cpu-usage.patch \
     file://timelapse.conf \
 "
 
