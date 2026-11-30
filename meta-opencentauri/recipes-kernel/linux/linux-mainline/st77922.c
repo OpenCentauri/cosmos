@@ -244,15 +244,16 @@ static void stx_report_touches(struct sitronix_ts *ts)
 	if (ret < 0)
 		return;
 
-	if (update & STX_TOUCH_UPDATE_BIT) {
-		ret = stx_i2c_read(client, TOUCH_POINT0, buf, buf_len);
-		if (ret < 0)
-			return;
-	}
+	if (!(update & STX_TOUCH_UPDATE_BIT))
+		return;
+
+	ret = stx_i2c_read(client, TOUCH_POINT0, buf, buf_len);
+	if (ret < 0)
+		return;
 
 	for (slot = 0; slot < ts->max_touches; slot++) {
 		const u8 *p = &buf[slot * ts->pixel_length];
-		bool valid = (update & STX_TOUCH_UPDATE_BIT) && (p[0] & STX_TOUCH_VALID_BIT);
+		bool valid = p[0] & STX_TOUCH_VALID_BIT;
 		u16 x = ((p[0] & STX_COORD_H_MASK) << 8) | p[1];
 		u16 y = ((p[2] & STX_COORD_H_MASK) << 8) | p[3];
 
