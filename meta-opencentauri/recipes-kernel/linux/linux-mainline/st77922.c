@@ -435,7 +435,7 @@ static int sitronix_ts_probe(struct i2c_client *client)
 	/* ---- Threaded IRQ -------------------------------------------------- */
 	ret = devm_request_threaded_irq(dev, client->irq,
 					NULL, sitronix_ts_irq_thread,
-					IRQF_ONESHOT | IRQF_TRIGGER_LOW,
+					IRQF_ONESHOT,
 					ST77922_TS_NAME, ts);
 	if (ret) {
 		dev_err(dev, "request_threaded_irq failed: %d\n", ret);
