@@ -20,7 +20,13 @@ SRC_URI += " \
     file://client.cfg \
 "
 
-SRC_URI:append:centauri-carbon-1 = " file://canvas-toolhead.cfg"
+SRC_URI:append:centauri-carbon-1 = " \
+    file://canvas-toolhead.cfg \
+    file://0008-emit-print-layer-changes.patch \
+    file://cosmos_recovery_capture.py;subdir=${BP}/klippy/extras \
+    file://cosmos_recovery_outage.py;subdir=${BP}/klippy/extras \
+    file://cosmos_recovery_z.py;subdir=${BP}/klippy/extras \
+"
 SRC_URI:append:centauri-carbon-2 = " file://enclosed.cfg"
 
 inherit python3native update-rc.d
@@ -45,6 +51,8 @@ RDEPENDS:${PN} = " \
     openrfid \
 	check-disk \
 "
+
+RDEPENDS:${PN}:append:centauri-carbon-1 = " python3-periphery"
 
 RPROVIDES:${PN} += "klipper"
 

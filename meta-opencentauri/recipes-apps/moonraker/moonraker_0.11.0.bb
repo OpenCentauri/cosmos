@@ -25,6 +25,7 @@ SRC_URI = " \
 SRCREV = "9e676eba6b02661a4dfa3ec6e7ac3f3504498e6d"
 
 PR = "r3"
+PACKAGE_ARCH:centauri-carbon-1 = "${MACHINE_ARCH}"
 
 inherit python3native update-rc.d
 
@@ -112,3 +113,5 @@ FILES:${PN} = " \
 "
 
 CONFFILES:${PN} = "${sysconfdir}/klipper/config/moonraker.conf"
+
+SRC_URI:append:centauri-carbon-1 = " file://print_recovery.py;subdir=${BP}/moonraker/components file://moonraker_print_recovery.py;subdir=${BP}/moonraker/components file://recovery_checkpoint.py;subdir=${BP}/moonraker/components file://recovery_clearance.py;subdir=${BP}/moonraker/components"

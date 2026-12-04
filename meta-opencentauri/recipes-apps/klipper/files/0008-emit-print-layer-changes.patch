@@ -1,0 +1,47 @@
+Subject: [PATCH] emit layer and dispatch-error evidence for native recovery
+
+Upstream-Status: Inappropriate [COSMOS recovery prototype]
+
+diff --git a/klippy/extras/print_stats.py b/klippy/extras/print_stats.py
+--- a/klippy/extras/print_stats.py
++++ b/klippy/extras/print_stats.py
+@@ -3,6 +3,9 @@
+ # Copyright (C) 2020  Eric Callahan <arksine.code@gmail.com>
+ #
+ # This file may be distributed under the terms of the GNU GPLv3 license.
++
++
++import logging
+
+
+ class PrintStats:
+@@ -111,7 +114,14 @@
+             and current_layer is not None
+             and current_layer != self.info_current_layer
+         ):
+-            self.info_current_layer = min(current_layer, self.info_total_layer)
++            next_layer = min(current_layer, self.info_total_layer)
++            if next_layer != self.info_current_layer:
++                self.info_current_layer = next_layer
++                if gcmd.get("CURRENT_LAYER", None) is not None:
++                    try:
++                        self.printer.send_event("print_stats:layer_changed", next_layer)
++                    except Exception:
++                        logging.exception("COSMOS recovery layer capture")
+
+     def reset(self):
+         self.filename = self.error_message = ""
+diff --git a/klippy/extras/virtual_sdcard.py b/klippy/extras/virtual_sdcard.py
+--- a/klippy/extras/virtual_sdcard.py
++++ b/klippy/extras/virtual_sdcard.py
+@@ -326,6 +326,10 @@
+             except self.gcode.error as e:
+                 error_message = str(e)
+                 try:
++                    self.printer.send_event("virtual_sdcard:dispatch_error")
++                except Exception:
++                    logging.exception("COSMOS recovery dispatch-error capture")
++                try:
+                     self.gcode.run_script(self.on_error_gcode.render())
+                 except:
+                     logging.exception("virtual_sdcard on_error")

@@ -1,0 +1,42 @@
+{
+  "lean": "Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)",
+  "proof_sha256": "ad81adf3b238053d4314c44f48e1877e6a216901b908c2e971d9dd45a20eaa5e",
+  "python_kernel_sha256": "987397bcead5e9fc290a4eb2b647bed5bb813a2fde6b92f50a7a452559b1eabb",
+  "theorems": {
+    "Recovery.box_certificate_sound": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "Recovery.padded_translation_bounds": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "Recovery.fixed_axis_inactive": [
+      "propext",
+      "Quot.sound"
+    ],
+    "Recovery.outward_bounds_enclose": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "Recovery.travel_is_convex": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "Recovery.unknown_z": [],
+    "Recovery.clear_requires_trust_and_checks": [],
+    "Recovery.route_checks_all": [
+      "propext",
+      "Quot.sound"
+    ],
+    "Recovery.route_certificate_sound": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  }
+}
