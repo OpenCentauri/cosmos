@@ -6,7 +6,7 @@
 # GPT partition names match stock so /dev/by-name/* resolves the same as on
 # Elegoo firmware (stock tools and the stock-swu rollback path use by-name).
 
-part u-boot          --source rawcopy           --ondisk mmcblk0 --sourceparams="file=${SPL_BINARY}"           --no-table                                                         --align 8
+part u-boot          --source rawcopy           --ondisk mmcblk0 --sourceparams="file=${SPL_BINARY}"           --no-table                                                         --offset 128k
 part /boot-resource  --source rootfs            --ondisk mmcblk0 --fstype=vfat     --label bootlogos           --part-name boot-resource   --fixed-size 6300k    --offset 20732k  --align 1 --rootfs-dir=${IMAGE_ROOTFS}/boot-resource
 part                 --source rawcopy           --ondisk mmcblk0 --sourceparams="file=u-boot-initial-env-emmc" --part-name env             --fixed-size 251k     --offset 27032k  --align 1
 part                 --source rawcopy           --ondisk mmcblk0 --sourceparams="file=u-boot-initial-env-emmc" --part-name env-redund      --fixed-size 251k     --offset 27284k  --align 1
