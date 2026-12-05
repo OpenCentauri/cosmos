@@ -84,7 +84,7 @@ software =
                     value = "serial";
                 },
                 {
-                    name = "stderror";
+                    name = "stderr";
                     value = "serial";
                 }
             );
@@ -169,7 +169,7 @@ software =
                     value = "serial";
                 },
                 {
-                    name = "stderror";
+                    name = "stderr";
                     value = "serial";
                 }
             );
