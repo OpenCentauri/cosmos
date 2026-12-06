@@ -16,7 +16,6 @@ SRC_URI = "git://github.com/KalicoCrew/kalico.git;protocol=https;branch=main \
     file://0005-stm32-serial-rs485-de-pin.patch \
     file://0006-Add-support-for-hifi4.patch \
     file://0007-Add-HX711s-load-cell-probe-driver.patch \
-    file://0008-hifi4-publish-vring-indices-with-a-single-aligned-st.patch \
     file://canvas_rfid.py;subdir=${BP}/klippy/extras \
     file://canvas_filament_sensor.py;subdir=${BP}/klippy/extras \
 "
