@@ -1,0 +1,918 @@
+From 506d6417a1e4e782113fddf55551567ec8a6f60a Mon Sep 17 00:00:00 2001
+From: James Turton <james.turton@gmx.com>
+Date: Mon, 30 Nov 2026 22:24:25 +0100
+Subject: [PATCH] Add Z axis input shaper and load cell accelerometer
+
+Squash of the following commits for testing:
+
+  caf7accf2 input_shaper: Z-axis input shaper (Klipper)
+  ec82cee7f resonance_tester: Support testing resonances over Z axis (Klipper)
+  470803853 docs: Documentation for Z axis input shaper and resonance
+            measurements (Klipper)
+  b7602ff96 input_shaper: Fixed initialization for dual_carriage (Klipper)
+  9635f48cb input_shaper: Add missing is_enabled fuction to shaper
+  14dbebcb8 input_shaper: Implement load cell accelerometer
+
+docs/img/calibrate-z.png is left out because quilt cannot apply git
+binary patches.
+
+Signed-off-by: Dmitry Butyugin <dmbutyugin@google.com>
+Signed-off-by: James Turton <james.turton@gmx.com>
+---
+ docs/Config_Reference.md                   |  22 ++-
+ docs/G-Codes.md                            |  29 ++--
+ docs/Measuring_Resonances.md               |  89 +++++++++++++
+ docs/Resonance_Compensation.md             |  21 ++-
+ klippy/chelper/kin_shaper.c                |  96 +++++++++-----
+ klippy/extras/input_shaper.py              |  11 +-
+ klippy/extras/load_cell/load_cell_probe.py |   3 +
+ klippy/extras/load_cell_accelerometer.py   |  32 +++++
+ klippy/extras/resonance_tester.py          | 147 +++++++++++++++++----
+ scripts/calibrate_shaper.py                |   3 +
+ test/klippy/input_shaper.cfg               |   2 +
+ 11 files changed, 373 insertions(+), 82 deletions(-)
+ create mode 100644 klippy/extras/load_cell_accelerometer.py
+
+diff --git a/docs/Config_Reference.md b/docs/Config_Reference.md
+index f7218c0e..a55d275c 100644
+--- a/docs/Config_Reference.md
++++ b/docs/Config_Reference.md
+@@ -2206,17 +2206,22 @@ the [command reference](G-Codes.md#input_shaper).
+ #   input shapers, this parameter can be set from different
+ #   considerations. The default value is 0, which disables input
+ #   shaping for Y axis.
++#shaper_freq_z: 0
++#   A frequency (in Hz) of the input shaper for Z axis. The default
++#   value is 0, which disables input shaping for Z axis.
+ #shaper_type: mzv
+-#   A type of the input shaper to use for both X and Y axes. Supported
++#   A type of the input shaper to use for all axes. Supported
+ #   shapers are zv, mzv, zvd, ei, 2hump_ei, and 3hump_ei. The default
+ #   is mzv input shaper.
+ #shaper_type_x:
+ #shaper_type_y:
+-#   If shaper_type is not set, these two parameters can be used to
+-#   configure different input shapers for X and Y axes. The same
++#shaper_type_z:
++#   If shaper_type is not set, these parameters can be used to
++#   configure different input shapers for X, Y, and Z axes. The same
+ #   values are supported as for shaper_type parameter.
+ #damping_ratio_x: 0.1
+ #damping_ratio_y: 0.1
++#damping_ratio_z: 0.1
+ #   Damping ratios of vibrations of X and Y axes used by input shapers
+ #   to improve vibration suppression. Default value is 0.1 which is a
+ #   good all-round value for most printers. In most circumstances this
+@@ -2399,6 +2404,10 @@ section of the measuring resonances guide for more information on
+ #   and on the toolhead (for X axis). These parameters have the same
+ #   format as 'accel_chip' parameter. Only one of 'accel_chips', 'accel_chip',
+ #   or these two parameters must be provided.
++#accel_chip_z:
++#   A name of the accelerometer chip to use for measurements of Z axis.
++#   This parameter has the same format as 'accel_chip'. The default is
++#   not to configure an accelerometer for Z axis.
+ #max_smoothing:
+ #   Maximum input shaper smoothing to allow for each axis during shaper
+ #   auto-calibration (with 'SHAPER_CALIBRATE' command). By default no
+@@ -2411,6 +2420,8 @@ section of the measuring resonances guide for more information on
+ #   Minimum frequency to test for resonances. The default is 5 Hz.
+ #max_freq: 133.33
+ #   Maximum frequency to test for resonances. The default is 133.33 Hz.
++#max_freq_z: 100
++#   Maximum frequency to test Z axis for resonances. The default is 100 Hz.
+ #accel_per_hz: 75
+ #   This parameter is used to determine which acceleration to use to
+ #   test a specific frequency: accel = accel_per_hz * freq. Higher the
+@@ -2420,6 +2431,9 @@ section of the measuring resonances guide for more information on
+ #   high-frequency resonances less precise. The default value is 75
+ #   (mm/sec).
+ #   Set it to 60 as a good baseline when using the sweeping resonance tester.
++#accel_per_hz_z: 15
++#   This parameter has the same meaning as accel_per_hz, but applies to
++#   Z axis specifically. The default is 15 (mm/sec).
+ #hz_per_sec: 1
+ #   Determines the speed of the test. When testing all frequencies in
+ #   range [min_freq, max_freq], each second the frequency increases by
+@@ -2428,6 +2442,8 @@ section of the measuring resonances guide for more information on
+ #   (Hz/sec == sec^-2).
+ #sweeping_accel: 400
+ #   An acceleration of slow sweeping moves. The default is 400 mm/sec^2.
++#sweeping_accel_z: 50
++#   Same as sweeping_accel above, but for Z axis. The default is 50 mm/sec^2.
+ #sweeping_period: 0
+ #   A period of slow sweeping moves. Avoid setting it to a too small
+ #   non-zero value in order to not poison the measurements.
+diff --git a/docs/G-Codes.md b/docs/G-Codes.md
+index 1704e8f8..a77042f1 100644
+--- a/docs/G-Codes.md
++++ b/docs/G-Codes.md
+@@ -1185,15 +1185,17 @@ been enabled (also see the
+ 
+ #### SET_INPUT_SHAPER
+ `SET_INPUT_SHAPER [SHAPER_FREQ_X=<shaper_freq_x>]
+-[SHAPER_FREQ_Y=<shaper_freq_y>] [DAMPING_RATIO_X=<damping_ratio_x>]
+-[DAMPING_RATIO_Y=<damping_ratio_y>] [SHAPER_TYPE=<shaper>]
+-[SHAPER_TYPE_X=<shaper_type_x>] [SHAPER_TYPE_Y=<shaper_type_y>]`:
++[SHAPER_FREQ_Y=<shaper_freq_y>] [SHAPER_FREQ_Y=<shaper_freq_z>]
++[DAMPING_RATIO_X=<damping_ratio_x>] [DAMPING_RATIO_Y=<damping_ratio_y>]
++[DAMPING_RATIO_Z=<damping_ratio_z>] [SHAPER_TYPE=<shaper>]
++[SHAPER_TYPE_X=<shaper_type_x>] [SHAPER_TYPE_Y=<shaper_type_y>]
++[SHAPER_TYPE_Z=<shaper_type_z>]`:
+ Modify input shaper parameters. Note that SHAPER_TYPE parameter resets
+-input shaper for both X and Y axes even if different shaper types have
++input shaper for all axes even if different shaper types have
+ been configured in [input_shaper] section. SHAPER_TYPE cannot be used
+-together with either of SHAPER_TYPE_X and SHAPER_TYPE_Y parameters.
+-See [config reference](Config_Reference.md#input_shaper) for more
+-details on each of these parameters.
++together with any of SHAPER_TYPE_X, SHAPER_TYPE_Y, and SHAPER_TYPE_Z
++parameters. See [config reference](Config_Reference.md#input_shaper)
++for more details on each of these parameters.
+ 
+ ### [load_cell]
+ 
+@@ -1824,13 +1826,14 @@ all enabled accelerometer chips.
+ [POINT=x,y,z] [ACCEL_PER_HZ=<accel_per_hz>] [INPUT_SHAPING=<0:1>]`: Runs
+ the resonance test in all configured probe points for the requested "axis" and
+ measures the acceleration using the accelerometer chips configured for
+-the respective axis. "axis" can either be X or Y, or specify an
+-arbitrary direction as `AXIS=dx,dy`, where dx and dy are floating
++the respective axis. "axis" can either be X, Y or Z, or specify an
++arbitrary direction as `AXIS=dx,dy[,dz]`, where dx, dy, dz are floating
+ point numbers defining a direction vector (e.g. `AXIS=X`, `AXIS=Y`, or
+-`AXIS=1,-1` to define a diagonal direction). Note that `AXIS=dx,dy`
+-and `AXIS=-dx,-dy` is equivalent. `chip_name` can be one or
+-more configured accel chips, delimited with comma, for example
+-`CHIPS="adxl345, adxl345 rpi"`. If POINT or ACCEL_PER_HZ are specified,
++`AXIS=1,-1` to define a diagonal direction in XY plane, or `AXIS=0,1,1`
++to define a direction in YZ plane). Note that `AXIS=dx,dy` and `AXIS=-dx,-dy`
++is equivalent. `chip_name` can be one or more configured accel chips,
++delimited with comma, for example `CHIPS="adxl345, adxl345 rpi"`.
++If POINT or ACCEL_PER_HZ are specified,
+ they will override the corresponding fields configured in `[resonance_tester]`.
+ If `INPUT_SHAPING=0` or not set(default), disables input shaping for the resonance
+ testing, because it is not valid to run the resonance testing with the input shaper
+diff --git a/docs/Measuring_Resonances.md b/docs/Measuring_Resonances.md
+index 83694816..1b77c4d5 100644
+--- a/docs/Measuring_Resonances.md
++++ b/docs/Measuring_Resonances.md
+@@ -692,6 +692,95 @@ If you are doing a shaper re-calibration and the reported smoothing for the
+ suggested shaper configuration is almost the same as what you got during the
+ previous calibration, this step can be skipped.
+ 
++### Measuring the resonances of Z axis
++
++Measuring the resonances of Z axis is similar in many aspects to measuring
++resonances of X and Y axes, with some subtle differences. Similarly to other
++axes measurements, you will need to have an accelerometer mounted on the
++moving parts of Z axis - either the bed itself (if the bed moves over Z axis),
++or the toolhead (if the toolhead/gantry moves over Z). You will need to
++add the appropriate chip configuration to `printer.cfg` and also add it to
++`[resonance_tester]` section, e.g.
++```
++[resonance_tester]
++accel_chip_z: <accelerometer full name>
++```
++Also make sure that `probe_points` configured in `[resonance_tester]` allow
++sufficient clearance for Z axis movements (20 mm above bed surface should
++provide enough clearance with the default test parameters).
++
++The next consideration is that Z axis can typically reach lower maximum
++speeds and accelerations that X and Y axes. Default parameters of the test
++take that into consideration and are much less agressive, but it may still
++be necessary to increase `max_z_accel` and `max_z_velocity`. If you have
++them configured in `[printer]` section, make sure to set them to at least
++```
++[printer]
++max_z_velocity: 20
++max_z_accel: 1550
++```
++but only for the duration of the test, afterwards you can revert them back
++to their original values if necessary. And if you use custom test parameters
++for Z axis, `TEST_RESONANCES` and `SHAPER_CALIBRATE` will provide the minimum
++required limits if necessary for your specific case.
++
++After all changes to `printer.cfg` have been made, restart Klipper and run
++either
++```
++TEST_RESONANCES AXIS=Z
++```
++or
++```
++SHAPER_CALIBRATE AXIS=Z
++```
++and proceed from there accordingly how you would for other axes.
++For example, after `TEST_RESONANCES` command you can run
++`calibrate_shaper.py` script and get shaper recommendations and
++the chart of resonance response:
++
++![Resonances](img/calibrate-z.png)
++
++After the calibration, the shaper parameters can be stored in the
++`printer.cfg`, e.g. from the example above:
++```
++[input_shaper]
++...
++shaper_type_z: mzv
++shaper_freq_z: 42.6
++```
++
++Also, given the movements of Z axis are slow, you can easily consider
++more aggressive input shapers, e.g.
++```
++[input_shaper]
++...
++shaper_type_z: 2hump_ei
++shaper_freq_z: 63.0
++```
++
++If the test produces bogus results, you may try to increase
++`accel_per_hz_z` parameter in `[resonance_tester]` from its
++default value 15 to a larger value in the range of 20-30, e.g.
++```
++[resonance_tester]
++accel_per_hz_z: 25
++```
++and repeat the test. Increasing this value will likely require
++increasing `max_z_accel` and `max_z_velocity` parameters as well.
++You can run `TEST_RESONANCES AXIS=Z` command to get the required
++minimum values.
++
++However, if you are unable to measure the resonances of Z axis,
++you can consider just using
++```
++[input_shaper]
++...
++shaper_type_z: 3hump_ei
++shaper_freq_z: 65
++```
++as an acceptable all-round choice, given that the smoothing of
++Z axis movements is not of particular concerns.
++
+ ### Testing custom axes
+ 
+ `TEST_RESONANCES` command supports custom axes. While this is not really
+diff --git a/docs/Resonance_Compensation.md b/docs/Resonance_Compensation.md
+index a17b2c6f..093969be 100644
+--- a/docs/Resonance_Compensation.md
++++ b/docs/Resonance_Compensation.md
+@@ -439,9 +439,12 @@ gcode:
+   SET_INPUT_SHAPER SHAPER_TYPE_X=<primary_carriage_shaper> SHAPER_FREQ_X=<primary_carriage_freq> SHAPER_TYPE_Y=<y_shaper> SHAPER_FREQ_Y=<y_freq>
+ ```
+ Note that `SHAPER_TYPE_Y` and `SHAPER_FREQ_Y` should be the same in both
+-commands. It is also possible to put a similar snippet into the start g-code
+-in the slicer, however then the shaper will not be enabled until any print
+-is started.
++commands. If you need to configure an input shaper for Z axis, include
++its parameters in both `SET_INPUT_SHAPER` commands.
++
++Besides `delayed_gcode`, it is also possible to put a similar snippet into
++the start g-code in the slicer, however then the shaper will not be enabled
++until any print is started.
+ 
+ Note that the input shaper only needs to be configured once. Subsequent changes
+ of the carriages or their modes via `SET_DUAL_CARRIAGE` command will preserve
+@@ -453,6 +456,18 @@ No, `input_shaper` feature has pretty much no impact on the print times by
+ itself. However, the value of `max_accel` certainly does (tuning of this
+ parameter described in [this section](#selecting-max_accel)).
+ 
++### Should I enable and tune input shaper for Z axis?
++
++Most of the users are not likely to see improvements in the quality of
++the prints directly, much unlike X and Y shapers. However, users of
++delta printers, printers with flying gantry, or printers with heavy
++moving beds may be able to increase the `max_z_accel` and `max_z_velocity`
++kinematics limits and thus get faster Z movements. This can be especially
++useful e.g. for toolchangers, but also when Z-hops are enabled in slicer.
++And in general, after enabling Z input shaper many users will hear that
++Z axis operates more smoothly, which may increase the comfort of printer
++operation, and may somewhat extend lifespan of Z axis parts.
++
+ ## Technical details
+ 
+ ### Input shapers
+diff --git a/klippy/chelper/kin_shaper.c b/klippy/chelper/kin_shaper.c
+index d5138ff0..682d7fa4 100644
+--- a/klippy/chelper/kin_shaper.c
++++ b/klippy/chelper/kin_shaper.c
+@@ -1,7 +1,7 @@
+ // Kinematic input shapers to minimize motion vibrations in XY plane
+ //
+ // Copyright (C) 2019-2020  Kevin O'Connor <kevin@koconnor.net>
+-// Copyright (C) 2020  Dmitry Butyugin <dmbutyugin@google.com>
++// Copyright (C) 2020-2025  Dmitry Butyugin <dmbutyugin@google.com>
+ //
+ // This file may be distributed under the terms of the GNU GPLv3 license.
+ 
+@@ -18,6 +18,8 @@
+  * Shaper initialization
+  ****************************************************************/
+ 
++static const int KIN_FLAGS[3] = { AF_X, AF_Y, AF_Z };
++
+ struct shaper_pulses {
+     int num_pulses;
+     struct {
+@@ -113,7 +115,7 @@ struct input_shaper {
+     struct stepper_kinematics sk;
+     struct stepper_kinematics *orig_sk;
+     struct move m;
+-    struct shaper_pulses sx, sy;
++    struct shaper_pulses sp[3];
+ };
+ 
+ // Optimized calc_position when only x axis is needed
+@@ -122,9 +124,10 @@ shaper_x_calc_position(struct stepper_kinematics *sk, struct move *m
+                        , double move_time)
+ {
+     struct input_shaper *is = container_of(sk, struct input_shaper, sk);
+-    if (!is->sx.num_pulses)
++    struct shaper_pulses *sx = &is->sp[0];
++    if (!sx->num_pulses)
+         return is->orig_sk->calc_position_cb(is->orig_sk, m, move_time);
+-    is->m.start_pos.x = calc_position(m, 'x', move_time, &is->sx);
++    is->m.start_pos.x = calc_position(m, 'x', move_time, sx);
+     return is->orig_sk->calc_position_cb(is->orig_sk, &is->m, DUMMY_T);
+ }
+ 
+@@ -134,25 +137,41 @@ shaper_y_calc_position(struct stepper_kinematics *sk, struct move *m
+                        , double move_time)
+ {
+     struct input_shaper *is = container_of(sk, struct input_shaper, sk);
+-    if (!is->sy.num_pulses)
++    struct shaper_pulses *sy = &is->sp[1];
++    if (!sy->num_pulses)
+         return is->orig_sk->calc_position_cb(is->orig_sk, m, move_time);
+-    is->m.start_pos.y = calc_position(m, 'y', move_time, &is->sy);
++    is->m.start_pos.y = calc_position(m, 'y', move_time, sy);
+     return is->orig_sk->calc_position_cb(is->orig_sk, &is->m, DUMMY_T);
+ }
+ 
+-// General calc_position for both x and y axes
++// Optimized calc_position when only z axis is needed
+ static double
+-shaper_xy_calc_position(struct stepper_kinematics *sk, struct move *m
+-                        , double move_time)
++shaper_z_calc_position(struct stepper_kinematics *sk, struct move *m
++                       , double move_time)
+ {
+     struct input_shaper *is = container_of(sk, struct input_shaper, sk);
+-    if (!is->sx.num_pulses && !is->sy.num_pulses)
++    struct shaper_pulses *sz = &is->sp[2];
++    if (!sz->num_pulses)
++        return is->orig_sk->calc_position_cb(is->orig_sk, m, move_time);
++    is->m.start_pos.z = calc_position(m, 'z', move_time, sz);
++    return is->orig_sk->calc_position_cb(is->orig_sk, &is->m, DUMMY_T);
++}
++
++// General calc_position for all x, y, and z axes
++static double
++shaper_xyz_calc_position(struct stepper_kinematics *sk, struct move *m
++                         , double move_time)
++{
++    struct input_shaper *is = container_of(sk, struct input_shaper, sk);
++    if (!is->sp[0].num_pulses && !is->sp[1].num_pulses && !is->sp[2].num_pulses)
+         return is->orig_sk->calc_position_cb(is->orig_sk, m, move_time);
+     is->m.start_pos = move_get_coord(m, move_time);
+-    if (is->sx.num_pulses)
+-        is->m.start_pos.x = calc_position(m, 'x', move_time, &is->sx);
+-    if (is->sy.num_pulses)
+-        is->m.start_pos.y = calc_position(m, 'y', move_time, &is->sy);
++    if (is->sp[0].num_pulses)
++        is->m.start_pos.x = calc_position(m, 'x', move_time, &is->sp[0]);
++    if (is->sp[1].num_pulses)
++        is->m.start_pos.y = calc_position(m, 'y', move_time, &is->sp[1]);
++    if (is->sp[2].num_pulses)
++        is->m.start_pos.z = calc_position(m, 'z', move_time, &is->sp[2]);
+     return is->orig_sk->calc_position_cb(is->orig_sk, &is->m, DUMMY_T);
+ }
+ 
+@@ -170,15 +189,24 @@ static void
+ shaper_note_generation_time(struct input_shaper *is)
+ {
+     double pre_active = 0., post_active = 0.;
+-    if ((is->sk.active_flags & AF_X) && is->sx.num_pulses) {
+-        pre_active = is->sx.pulses[is->sx.num_pulses-1].t;
+-        post_active = -is->sx.pulses[0].t;
++    struct shaper_pulses *sx = &is->sp[0];
++    if ((is->sk.active_flags & AF_X) && sx->num_pulses) {
++        pre_active = sx->pulses[sx->num_pulses-1].t;
++        post_active = -sx->pulses[0].t;
+     }
+-    if ((is->sk.active_flags & AF_Y) && is->sy.num_pulses) {
+-        pre_active = is->sy.pulses[is->sy.num_pulses-1].t > pre_active
+-            ? is->sy.pulses[is->sy.num_pulses-1].t : pre_active;
+-        post_active = -is->sy.pulses[0].t > post_active
+-            ? -is->sy.pulses[0].t : post_active;
++    struct shaper_pulses *sy = &is->sp[1];
++    if ((is->sk.active_flags & AF_Y) && sy->num_pulses) {
++        pre_active = sy->pulses[sy->num_pulses-1].t > pre_active
++            ? sy->pulses[sy->num_pulses-1].t : pre_active;
++        post_active = -sy->pulses[0].t > post_active
++            ? -sy->pulses[0].t : post_active;
++    }
++    struct shaper_pulses *sz = &is->sp[2];
++    if ((is->sk.active_flags & AF_Z) && sz->num_pulses) {
++        pre_active = sz->pulses[sz->num_pulses-1].t > pre_active
++            ? sz->pulses[sz->num_pulses-1].t : pre_active;
++        post_active = -sz->pulses[0].t > post_active
++            ? -sz->pulses[0].t : post_active;
+     }
+     is->sk.gen_steps_pre_active = pre_active;
+     is->sk.gen_steps_post_active = post_active;
+@@ -188,12 +216,15 @@ void __visible
+ input_shaper_update_sk(struct stepper_kinematics *sk)
+ {
+     struct input_shaper *is = container_of(sk, struct input_shaper, sk);
+-    if ((is->orig_sk->active_flags & (AF_X | AF_Y)) == (AF_X | AF_Y))
+-        is->sk.calc_position_cb = shaper_xy_calc_position;
+-    else if (is->orig_sk->active_flags & AF_X)
++    int kin_flags = is->orig_sk->active_flags & (AF_X | AF_Y | AF_Z);
++    if (kin_flags == AF_X)
+         is->sk.calc_position_cb = shaper_x_calc_position;
+-    else if (is->orig_sk->active_flags & AF_Y)
++    else if (kin_flags == AF_Y)
+         is->sk.calc_position_cb = shaper_y_calc_position;
++    else if (kin_flags == AF_Z)
++        is->sk.calc_position_cb = shaper_z_calc_position;
++    else
++        is->sk.calc_position_cb = shaper_xyz_calc_position;
+     is->sk.active_flags = is->orig_sk->active_flags;
+     shaper_note_generation_time(is);
+ }
+@@ -207,8 +238,10 @@ input_shaper_set_sk(struct stepper_kinematics *sk
+         is->sk.calc_position_cb = shaper_x_calc_position;
+     else if (orig_sk->active_flags == AF_Y)
+         is->sk.calc_position_cb = shaper_y_calc_position;
+-    else if (orig_sk->active_flags & (AF_X | AF_Y))
+-        is->sk.calc_position_cb = shaper_xy_calc_position;
++    else if (orig_sk->active_flags == AF_Z)
++        is->sk.calc_position_cb = shaper_z_calc_position;
++    else if (orig_sk->active_flags & (AF_X | AF_Y | AF_Z))
++        is->sk.calc_position_cb = shaper_xyz_calc_position;
+     else
+         return -1;
+     is->sk.active_flags = orig_sk->active_flags;
+@@ -226,13 +259,14 @@ int __visible
+ input_shaper_set_shaper_params(struct stepper_kinematics *sk, char axis
+                                , int n, double a[], double t[])
+ {
+-    if (axis != 'x' && axis != 'y')
++    int axis_ind = axis-'x';
++    if (axis_ind < 0 || axis_ind >= ARRAY_SIZE(KIN_FLAGS))
+         return -1;
+     struct input_shaper *is = container_of(sk, struct input_shaper, sk);
+-    struct shaper_pulses *sp = axis == 'x' ? &is->sx : &is->sy;
++    struct shaper_pulses *sp = &is->sp[axis_ind];
+     int status = 0;
+     // Ignore input shaper update if the axis is not active
+-    if (is->orig_sk->active_flags & (axis == 'x' ? AF_X : AF_Y)) {
++    if (is->orig_sk->active_flags & KIN_FLAGS[axis_ind]) {
+         status = init_shaper(n, a, t, sp);
+         shaper_note_generation_time(is);
+     }
+diff --git a/klippy/extras/input_shaper.py b/klippy/extras/input_shaper.py
+index c65cddfa..1bafbf3c 100644
+--- a/klippy/extras/input_shaper.py
++++ b/klippy/extras/input_shaper.py
+@@ -1,7 +1,7 @@
+ # Kinematic input shaper to minimize motion vibrations in XY plane
+ #
+ # Copyright (C) 2019-2020  Kevin O'Connor <kevin@koconnor.net>
+-# Copyright (C) 2020  Dmitry Butyugin <dmbutyugin@google.com>
++# Copyright (C) 2020-2025  Dmitry Butyugin <dmbutyugin@google.com>
+ #
+ # This file may be distributed under the terms of the GNU GPLv3 license.
+ import collections
+@@ -97,6 +97,9 @@ class AxisInputShaper:
+             )
+         return success
+ 
++    def is_enabled(self):
++        return self.n > 0
++
+     def disable_shaping(self):
+         if self.saved is None and self.n:
+             self.saved = (self.n, self.A, self.T)
+@@ -128,6 +131,7 @@ class InputShaper:
+         self.shapers = [
+             AxisInputShaper("x", config),
+             AxisInputShaper("y", config),
++            AxisInputShaper("z", config),
+         ]
+         self.input_shaper_stepper_kinematics = []
+         self.orig_stepper_kinematics = []
+@@ -225,8 +229,9 @@ class InputShaper:
+             for shaper in self.shapers:
+                 shaper.update(gcmd)
+             self._update_input_shaping()
+-        for shaper in self.shapers:
+-            shaper.report(gcmd)
++        for ind, shaper in enumerate(self.shapers):
++            if ind < 2 or shaper.is_enabled():
++                shaper.report(gcmd)
+ 
+ 
+ def load_config(config):
+diff --git a/klippy/extras/load_cell/load_cell_probe.py b/klippy/extras/load_cell/load_cell_probe.py
+index 080b3d70..51801db3 100644
+--- a/klippy/extras/load_cell/load_cell_probe.py
++++ b/klippy/extras/load_cell/load_cell_probe.py
+@@ -1501,6 +1501,9 @@ class LoadCellPrinterProbe:
+     def get_endstop(self) -> LoadCellEndstopWrapper:
+         return self._printer_probe.mcu_probe
+ 
++    def get_load_cell(self) -> LoadCell:
++        return self._load_cell
++
+     def _register_macros(self):
+         gcode_dispatch: GCodeDispatch = self._printer.lookup_object("gcode")
+         gcode_dispatch.register_mux_command(
+diff --git a/klippy/extras/load_cell_accelerometer.py b/klippy/extras/load_cell_accelerometer.py
+new file mode 100644
+index 00000000..a1842cd2
+--- /dev/null
++++ b/klippy/extras/load_cell_accelerometer.py
+@@ -0,0 +1,32 @@
++# Use a load cell probe as a Z accelerometer for resonance testing
++#
++# Copyright (C) 2026  James Turton <james.turton@gmx.com>
++#
++# This file may be distributed under the terms of the GNU GPLv3 license.
++from . import adxl345
++
++
++class LoadCellAccelerometer:
++    def __init__(self, config):
++        self.printer = config.get_printer()
++        self.name = config.get_name().split()[-1]
++        self.probe_name = config.get("load_cell_probe", "load_cell_probe")
++
++    def start_internal_client(self):
++        probe = self.printer.lookup_object(self.probe_name)
++        aqh = adxl345.AccelQueryHelper(self.printer)
++
++        def handle_batch(msg):
++            data = msg["data"]
++            if not data:
++                return True
++            return aqh.handle_batch(
++                {"data": [(s[0], 0.0, 0.0, s[1]) for s in data]}
++            )
++
++        probe.get_load_cell().add_client(handle_batch)
++        return aqh
++
++
++def load_config(config):
++    return LoadCellAccelerometer(config)
+diff --git a/klippy/extras/resonance_tester.py b/klippy/extras/resonance_tester.py
+index e69b11a8..b072a6cf 100644
+--- a/klippy/extras/resonance_tester.py
++++ b/klippy/extras/resonance_tester.py
+@@ -1,8 +1,9 @@
+ # A utility class to test resonances of the printer
+ #
+-# Copyright (C) 2020-2024  Dmitry Butyugin <dmbutyugin@google.com>
++# Copyright (C) 2020-2025  Dmitry Butyugin <dmbutyugin@google.com>
+ #
+ # This file may be distributed under the terms of the GNU GPLv3 license.
++import itertools
+ import logging
+ import math
+ import os
+@@ -16,11 +17,19 @@ from . import shaper_calibrate, shaper_defs
+ class TestAxis:
+     def __init__(self, axis=None, vib_dir=None):
+         if axis is None:
+-            self._name = "axis=%.3f,%.3f" % (vib_dir[0], vib_dir[1])
++            self._name = "axis=%.3f,%.3f,%.3f" % (
++                vib_dir[0],
++                vib_dir[1],
++                (vib_dir[2] if len(vib_dir) == 3 else 0.0),
++            )
+         else:
+             self._name = axis
+         if vib_dir is None:
+-            self._vib_dir = (1.0, 0.0) if axis == "x" else (0.0, 1.0)
++            self._vib_dir = [
++                (1.0, 0.0, 0.0),
++                (0.0, 1.0, 0.0),
++                (0.0, 0.0, 1.0),
++            ][ord(axis) - ord("x")]
+         else:
+             s = math.sqrt(sum([d * d for d in vib_dir]))
+             self._vib_dir = [d / s for d in vib_dir]
+@@ -30,30 +39,36 @@ class TestAxis:
+             return True
+         if self._vib_dir[1] and "y" in chip_axis:
+             return True
++        if self._vib_dir[2] and "z" in chip_axis:
++            return True
+         return False
+ 
++    def get_dir(self):
++        return self._vib_dir
++
+     def get_name(self):
+         return self._name
+ 
+     def get_point(self, l):
+-        return (self._vib_dir[0] * l, self._vib_dir[1] * l)
++        return tuple(d * l for d in self._vib_dir)
+ 
+ 
+ def _parse_axis(gcmd, raw_axis):
+     if raw_axis is None:
+         return None
+     raw_axis = raw_axis.lower()
+-    if raw_axis in ["x", "y"]:
++    if raw_axis in ["x", "y", "z"]:
+         return TestAxis(axis=raw_axis)
+     dirs = raw_axis.split(",")
+-    if len(dirs) != 2:
++    if len(dirs) not in (2, 3):
+         raise gcmd.error("Invalid format of axis '%s'" % (raw_axis,))
+     try:
+         dir_x = float(dirs[0].strip())
+         dir_y = float(dirs[1].strip())
++        dir_z = float(dirs[2].strip()) if len(dirs) == 3 else 0.0
+     except ValueError:
+         raise gcmd.error("Unable to parse axis direction '%s'" % (raw_axis,))
+-    return TestAxis(vib_dir=(dir_x, dir_y))
++    return TestAxis(vib_dir=(dir_x, dir_y, dir_z))
+ 
+ 
+ @contextmanager
+@@ -130,7 +145,11 @@ class VibrationPulseTestGenerator:
+         self.max_freq = config.getfloat(
+             "max_freq", 135.0, minval=self.min_freq, maxval=300.0
+         )
++        self.max_freq_z = config.getfloat(
++            "max_freq_z", 100.0, minval=self.min_freq, maxval=300.0
++        )
+         self.accel_per_hz = config.getfloat("accel_per_hz", 75.0, above=0.0)
++        self.accel_per_hz_z = config.getfloat("accel_per_hz_z", 15.0, above=0.0)
+         self.hz_per_sec = config.getfloat(
+             "hz_per_sec", 1.0, minval=0.1, maxval=2.0
+         )
+@@ -139,15 +158,20 @@ class VibrationPulseTestGenerator:
+         self.test_accel_per_hz = self.accel_per_hz
+         self.test_hz_per_sec = self.hz_per_sec
+ 
+-    def prepare_test(self, gcmd):
++    def prepare_test(self, gcmd, is_z):
+         self.freq_start = gcmd.get_float(
+             "FREQ_START", self.min_freq, minval=1.0
+         )
+         self.freq_end = gcmd.get_float(
+-            "FREQ_END", self.max_freq, minval=self.freq_start, maxval=300.0
++            "FREQ_END",
++            (self.max_freq_z if is_z else self.max_freq),
++            minval=self.freq_start,
++            maxval=300.0,
+         )
+         self.test_accel_per_hz = gcmd.get_float(
+-            "ACCEL_PER_HZ", self.accel_per_hz, above=0.0
++            "ACCEL_PER_HZ",
++            (self.accel_per_hz_z if is_z else self.accel_per_hz),
++            above=0.0,
+         )
+         self.test_hz_per_sec = gcmd.get_float(
+             "HZ_PER_SEC", self.hz_per_sec, above=0.0, maxval=2.0
+@@ -184,16 +208,21 @@ class SweepingVibrationsTestGenerator:
+         self.sweeping_accel = config.getfloat(
+             "sweeping_accel", 400.0, above=0.0
+         )
++        self.sweeping_accel_z = config.getfloat(
++            "sweeping_accel_z", 50.0, above=0.0
++        )
+         self.sweeping_period = config.getfloat(
+             "sweeping_period", 0.0, minval=0.0
+         )
+         self.test_sweeping_accel = self.sweeping_accel
+         self.test_sweeping_period = self.sweeping_period
+ 
+-    def prepare_test(self, gcmd):
+-        self.vibration_generator.prepare_test(gcmd)
++    def prepare_test(self, gcmd, is_z):
++        self.vibration_generator.prepare_test(gcmd, is_z)
+         self.test_sweeping_accel = gcmd.get_float(
+-            "SWEEPING_ACCEL", self.sweeping_accel, above=0.0
++            "SWEEPING_ACCEL",
++            (self.sweeping_accel_z if is_z else self.sweeping_accel),
++            above=0.0,
+         )
+         self.test_sweeping_period = gcmd.get_float(
+             "SWEEPING_PERIOD", self.sweeping_period, minval=0.0
+@@ -233,6 +262,19 @@ class SweepingVibrationsTestGenerator:
+         return self.vibration_generator.get_accel_per_hz()
+ 
+ 
++# Helper to lookup Z kinematics limits
++def lookup_z_limits(configfile):
++    sconfig = configfile.get_status(None)["settings"]
++    printer_config = sconfig.get("printer")
++    max_z_velocity = printer_config.get("max_z_velocity")
++    if max_z_velocity is None:
++        max_z_velocity = printer_config.get("max_velocity")
++    max_z_accel = printer_config.get("max_z_accel")
++    if max_z_accel is None:
++        max_z_accel = printer_config.get("max_accel")
++    return max_z_velocity, max_z_accel
++
++
+ class ResonanceTestExecutor:
+     def __init__(self, config):
+         self.printer = config.get_printer()
+@@ -248,6 +290,26 @@ class ResonanceTestExecutor:
+             v += accel * (next_t - last_t)
+             max_v = max(max_v, abs(v))
+             last_t = next_t
++        if axis.get_dir()[2]:
++            configfile = self.printer.lookup_object("configfile")
++            max_z_velocity, max_z_accel = lookup_z_limits(configfile)
++            error_msg = ""
++            if max_v > max_z_velocity:
++                error_msg = (
++                    "Insufficient maximum Z velocity for these"
++                    " test parameters, increase at least to %.f mm/s"
++                    " for the resonance test." % (max_v + 0.5)
++                )
++            if max_accel > max_z_accel:
++                if error_msg:
++                    error_msg += "\n"
++                error_msg += (
++                    "Insufficient maximum Z acceleration for these"
++                    " test parameters, increase at least to %.f mm/s^2"
++                    " for the resonance test." % (max_accel + 0.5)
++                )
++            if error_msg:
++                raise gcmd.error(error_msg)
+         with suspend_limits(
+             self.printer,
+             max_accel + 10.0,
+@@ -261,7 +323,7 @@ class ResonanceTestExecutor:
+         reactor = self.printer.get_reactor()
+         toolhead = self.printer.lookup_object("toolhead")
+         tpos = toolhead.get_position()
+-        X, Y = tpos[:2]
++        X, Y, Z = tpos[:3]
+         # Override maximum acceleration and acceleration to
+         # deceleration based on the maximum test frequency
+         systime = reactor.monotonic()
+@@ -280,31 +342,37 @@ class ResonanceTestExecutor:
+             last_v2 = last_v * last_v
+             half_inv_accel = 0.5 / accel
+             d = (v2 - last_v2) * half_inv_accel
+-            dX, dY = axis.get_point(d)
++            dX, dY, dZ = axis.get_point(d)
+             nX = X + dX
+             nY = Y + dY
++            nZ = Z + dZ
+             toolhead.limit_next_junction_speed(abs_last_v)
+             if v * last_v < 0:
+                 # The move first goes to a complete stop, then changes direction
+                 d_decel = -last_v2 * half_inv_accel
+-                decel_X, decel_Y = axis.get_point(d_decel)
+-                toolhead.move([X + decel_X, Y + decel_Y] + tpos[2:], abs_last_v)
+-                toolhead.move([nX, nY] + tpos[2:], abs_v)
++                decel_X, decel_Y, decel_Z = axis.get_point(d_decel)
++                toolhead.move(
++                    [X + decel_X, Y + decel_Y, Z + decel_Z] + tpos[3:],
++                    abs_last_v,
++                )
++                toolhead.move([nX, nY, nZ] + tpos[3:], abs_v)
+             else:
+-                toolhead.move([nX, nY] + tpos[2:], max(abs_v, abs_last_v))
++                toolhead.move([nX, nY, nZ] + tpos[3:], max(abs_v, abs_last_v))
+             if math.floor(freq) > math.floor(last_freq):
+                 gcmd.respond_info("Testing frequency %.0f Hz" % (freq,))
+                 reactor.pause(reactor.monotonic() + 0.01)
+-            X, Y = nX, nY
++            X, Y, Z = nX, nY, nZ
+             last_t = next_t
+             last_v = v
+             last_freq = freq
+         if last_v:
+             # Decelerate to a stop, continuing in the direction of motion
+             d_decel = 0.5 * last_v * abs(last_v) / old_max_accel
+-            decel_X, decel_Y = axis.get_point(d_decel)
++            decel_X, decel_Y, decel_Z = axis.get_point(d_decel)
+             toolhead.set_max_velocities(None, old_max_accel, None, None)
+-            toolhead.move([X + decel_X, Y + decel_Y] + tpos[2:], abs(last_v))
++            toolhead.move(
++                [X + decel_X, Y + decel_Y, Z + decel_Z] + tpos[3:], abs(last_v)
++            )
+ 
+ 
+ class ResonanceTester:
+@@ -318,26 +386,39 @@ class ResonanceTester:
+         accel_chip = config.get("accel_chip", None)
+         accel_chip_x = config.get("accel_chip_x", None)
+         accel_chip_y = config.get("accel_chip_y", None)
++        accel_chip_z = config.get("accel_chip_z", None)
+ 
+         # priority: accel_chips > accel_chip_x/y > accel_chip
+         if accel_chips is not None:
+             # Parse comma-separated list of chips
+             chip_names = [chip.strip() for chip in accel_chips.split(",")]
+-            self.accel_chip_names = [("xy", chip) for chip in chip_names]
++            accel_chip_names = [("xy", chip) for chip in chip_names]
+         elif accel_chip_x is not None:
+-            self.accel_chip_names = [
++            accel_chip_names = [
+                 ("x", accel_chip_x.strip()),
+                 ("y", accel_chip_y.strip()),
+             ]
+-            if self.accel_chip_names[0][1] == self.accel_chip_names[1][1]:
+-                self.accel_chip_names = [("xy", self.accel_chip_names[0][1])]
+         elif accel_chip is not None:
+-            self.accel_chip_names = [("xy", accel_chip.strip())]
++            accel_chip_names = [("xy", accel_chip.strip())]
+         else:
+             raise config.error(
+                 "No accelerometer chips configured. At least one of accel_chips,"
+                 " accel_chip, or accel_chip_x/accel_chip_y must be specified."
+             )
++        if accel_chip_z is not None:
++            accel_chip_names.append(("z", accel_chip_z.strip()))
++
++        # Group chips by their axes
++        def get_chip_name(t):
++            return t[1]
++
++        self.accel_chip_names = [
++            ("".join(sorted(axis for axis, _ in vals)), chip_name)
++            for chip_name, vals in itertools.groupby(
++                sorted(accel_chip_names, key=get_chip_name),
++                key=get_chip_name,
++            )
++        ]
+ 
+         self.max_smoothing = config.getfloat("max_smoothing", None, minval=0.05)
+         self.probe_points = config.getlists(
+@@ -390,7 +471,10 @@ class ResonanceTester:
+ 
+         # Reads all test overrides (FREQ_START/END, ACCEL_PER_HZ, ...)
+         # from gcmd
+-        self.generator.prepare_test(gcmd)
++        has_z = [axis.get_dir()[2] for axis in axes]
++        if all(has_z) != any(has_z):
++            raise gcmd.error("Cannot test Z axis together with other axes")
++        self.generator.prepare_test(gcmd, is_z=all(has_z))
+ 
+         test_points = [test_point] if test_point else self.probe_points
+ 
+@@ -416,6 +500,11 @@ class ResonanceTester:
+                     for chip in accel_chips:
+                         aclient = chip.start_internal_client()
+                         raw_values.append((axis, aclient, chip.name))
++                if not raw_values:
++                    raise gcmd.error(
++                        "No accelerometers specified that can measure"
++                        " resonances over axis '%s'" % axis.get_name()
++                    )
+ 
+                 # Generate moves
+                 test_seq = self.generator.gen_test()
+@@ -542,7 +631,7 @@ class ResonanceTester:
+         axis = gcmd.get("AXIS", None)
+         if not axis:
+             calibrate_axes = [TestAxis("x"), TestAxis("y")]
+-        elif axis.lower() not in ("x", "y"):
++        elif axis.lower() not in ("x", "y", "z"):
+             raise gcmd.error("Unsupported axis '%s'" % (axis,))
+         else:
+             calibrate_axes = [TestAxis(axis.lower())]
+diff --git a/scripts/calibrate_shaper.py b/scripts/calibrate_shaper.py
+index 6a9bd44e..c33d472f 100755
+--- a/scripts/calibrate_shaper.py
++++ b/scripts/calibrate_shaper.py
+@@ -127,6 +127,9 @@ def plot_freq_response(
+     max_freq,
+     accels_per_hz,
+ ):
++    max_freq_bin = calibration_data.freq_bins.max()
++    if max_freq > max_freq_bin:
++        max_freq = max_freq_bin
+     freqs = calibration_data.freq_bins
+     psd = calibration_data.psd_sum[freqs <= max_freq]
+     px = calibration_data.psd_x[freqs <= max_freq]
+diff --git a/test/klippy/input_shaper.cfg b/test/klippy/input_shaper.cfg
+index bca94eb7..26e15949 100644
+--- a/test/klippy/input_shaper.cfg
++++ b/test/klippy/input_shaper.cfg
+@@ -72,6 +72,7 @@ shaper_type_x: mzv
+ shaper_freq_x: 33.2
+ shaper_type_x: ei
+ shaper_freq_x: 39.3
++shaper_freq_z: 42
+ 
+ [adxl345]
+ cs_pin: PK7
+@@ -83,3 +84,4 @@ axes_map: -x,-y,z
+ probe_points: 20,20,20
+ accel_chip_x: adxl345
+ accel_chip_y: mpu9250 my_mpu
++accel_chip_z: adxl345
