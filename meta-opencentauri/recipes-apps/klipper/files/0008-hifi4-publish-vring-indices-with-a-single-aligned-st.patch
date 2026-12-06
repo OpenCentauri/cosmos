@@ -1,0 +1,174 @@
+From bb01bf0e8117aaa8407c6240b2bf04ca0bcb3965 Mon Sep 17 00:00:00 2001
+From: "Claude Mythos 5.2" <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:30:21 -0330
+Subject: [PATCH] hifi4: publish vring indices with a single aligned store
+
+The vring structures were declared packed. Every field is naturally
+aligned, so packing did not change the layout, but Xtensa has no
+unaligned load/store and the compiler therefore accessed each 16-bit
+field with two byte instructions. vring_put_used() incremented
+used->idx as a read-modify-write of that packed field, so the new index
+reached shared memory as two separate byte stores.
+
+Linux reads used->idx without a lock. At a low-byte carry
+(0x12ff -> 0x1300) it can observe the intermediate value 0x1200. If an
+interrupt on the DSP lands between the two stores, the window is long
+enough for Linux to consume one entry past the real index. Its
+last_used_idx is then one ahead of the producer, which the split-ring
+code treats as 65535 pending completions: it walks stale used-ring
+entries and replays old RPMsg payloads into the TTY until the index
+wraps. The same store sequence is used for the used ring of both
+virtqueues.
+
+Remove the packed attribute from the vring structures and add static
+assertions that the layout still matches Linux's virtio_ring.h. Read
+the current index once and publish the incremented value with one
+aligned 16-bit store. Read avail->idx with one aligned load as well.
+
+The index is still read back from shared memory rather than cached:
+the DSP is its only writer, and Linux zeroes the vring when it creates
+the virtqueues, which can happen after rpmsg_init().
+
+Check after building: the disassembly of vring_put_used must contain no
+"s8i" instruction, and the store to used->idx must be a single "s16i".
+---
+ src/hifi4/rpmsg.c        | 27 ++++++++++++++++++++++-----
+ src/hifi4/virtio_vring.h | 38 ++++++++++++++++++++++++++++++++++----
+ 2 files changed, 56 insertions(+), 9 deletions(-)
+
+diff --git a/src/hifi4/rpmsg.c b/src/hifi4/rpmsg.c
+index 429c232..febd75b 100644
+--- a/src/hifi4/rpmsg.c
++++ b/src/hifi4/rpmsg.c
+@@ -83,7 +83,10 @@ static int vring_get_avail(struct vring *vr, uint16_t *last_avail_idx)
+ {
+     mb();
+ 
+-    if (*last_avail_idx == vr->avail->idx)
++    // Read the index Linux publishes with one aligned 16-bit load.
++    uint16_t avail_idx = *(volatile const uint16_t *)&vr->avail->idx;
++
++    if (*last_avail_idx == avail_idx)
+         return -1;  // No new buffers
+ 
+     uint16_t desc_idx = vr->avail->ring[*last_avail_idx % vr->num];
+@@ -95,17 +98,31 @@ static int vring_get_avail(struct vring *vr, uint16_t *last_avail_idx)
+ /*
+  * Put a descriptor index into the used ring.
+  * This returns the buffer to the other side.
++ *
++ * Linux reads used->idx at any time, with no lock, so the new index must
++ * become visible in ONE store. It is published below with a single
++ * aligned 16-bit store (one "s16i"). The barriers only order the stores;
++ * they do not make a multi-instruction update atomic. Do not turn this
++ * back into a read-modify-write of a packed field: see virtio_vring.h.
++ *
++ * The index is read back from shared memory rather than kept in a local
++ * copy. The DSP is its only writer, so the value is always consistent,
++ * and Linux zeroes the vring when it sets up the virtqueues, which can
++ * happen after rpmsg_init() has run.
+  */
+ static void vring_put_used(struct vring *vr, uint16_t desc_idx, uint32_t len)
+ {
+-    uint16_t used_idx = vr->used->idx % vr->num;
++    volatile uint16_t *used_idx_p = &vr->used->idx;
++    uint16_t used_idx = *used_idx_p;
++    struct vring_used_elem *elem = &vr->used->ring[used_idx % vr->num];
+ 
+-    vr->used->ring[used_idx].id = desc_idx;
+-    vr->used->ring[used_idx].len = len;
++    elem->id = desc_idx;
++    elem->len = len;
+ 
+     mb();
+ 
+-    vr->used->idx++;
++    // Publish: single aligned halfword store, never two byte stores.
++    *used_idx_p = (uint16_t)(used_idx + 1);
+ 
+     mb();
+ }
+diff --git a/src/hifi4/virtio_vring.h b/src/hifi4/virtio_vring.h
+index 237f19b..3f22bd8 100644
+--- a/src/hifi4/virtio_vring.h
++++ b/src/hifi4/virtio_vring.h
+@@ -11,6 +11,7 @@
+ #ifndef __HIFI4_VIRTIO_VRING_H
+ #define __HIFI4_VIRTIO_VRING_H
+ 
++#include <stddef.h> // offsetof
+ #include <stdint.h>
+ 
+ // Feature bits
+@@ -26,6 +27,20 @@
+ // Available ring flag: don't kick us when adding to avail ring
+ #define VRING_AVAIL_F_NO_INTERRUPT  1
+ 
++/*
++ * NOTE: none of the vring structures below may be marked "packed".
++ *
++ * Every field is naturally aligned, so packing does not change the
++ * layout. It does change the generated code: Xtensa has no unaligned
++ * load/store, so the compiler accesses a packed 16-bit field with two
++ * separate byte instructions. For the ring indices that is fatal. The
++ * other processor can read the index between the two byte stores, and at
++ * a low-byte carry (0x12ff -> 0x1300) it sees a value that is off by 256
++ * (0x1200). Linux then consumes stale used-ring entries and replays old
++ * messages. The static assertions below confirm the layout still matches
++ * Linux's virtio_ring.h.
++ */
++
+ /*
+  * Vring descriptor - describes a single buffer.
+  *
+@@ -37,7 +52,7 @@ struct vring_desc {
+     uint32_t len;       // Length of the buffer in bytes
+     uint16_t flags;     // VRING_DESC_F_* flags
+     uint16_t next;      // Next descriptor index if VRING_DESC_F_NEXT set
+-} __attribute__((packed));
++};
+ 
+ /*
+  * Available ring - producer (sender) adds buffer indices here.
+@@ -50,7 +65,7 @@ struct vring_avail {
+     uint16_t flags;     // VRING_AVAIL_F_* flags
+     uint16_t idx;       // Next index the producer will write to
+     uint16_t ring[];    // Array of descriptor indices (length = num)
+-} __attribute__((packed));
++};
+ 
+ /*
+  * Used ring element - one completed buffer.
+@@ -58,7 +73,7 @@ struct vring_avail {
+ struct vring_used_elem {
+     uint32_t id;        // Index of the descriptor chain head
+     uint32_t len;       // Number of bytes written by the consumer
+-} __attribute__((packed));
++};
+ 
+ /*
+  * Used ring - consumer (receiver) adds completed buffer indices here.
+@@ -71,7 +86,22 @@ struct vring_used {
+     uint16_t flags;     // VRING_USED_F_* flags
+     uint16_t idx;       // Next index the consumer will write to
+     struct vring_used_elem ring[];
+-} __attribute__((packed));
++};
++
++// Layout must match include/uapi/linux/virtio_ring.h (see the note above).
++_Static_assert(sizeof(struct vring_desc) == 16, "vring_desc layout");
++_Static_assert(offsetof(struct vring_desc, len) == 8, "vring_desc.len");
++_Static_assert(offsetof(struct vring_desc, flags) == 12, "vring_desc.flags");
++_Static_assert(offsetof(struct vring_desc, next) == 14, "vring_desc.next");
++_Static_assert(sizeof(struct vring_avail) == 4, "vring_avail layout");
++_Static_assert(offsetof(struct vring_avail, idx) == 2, "vring_avail.idx");
++_Static_assert(offsetof(struct vring_avail, ring) == 4, "vring_avail.ring");
++_Static_assert(sizeof(struct vring_used_elem) == 8, "vring_used_elem layout");
++_Static_assert(offsetof(struct vring_used_elem, len) == 4,
++               "vring_used_elem.len");
++_Static_assert(sizeof(struct vring_used) == 4, "vring_used layout");
++_Static_assert(offsetof(struct vring_used, idx) == 2, "vring_used.idx");
++_Static_assert(offsetof(struct vring_used, ring) == 4, "vring_used.ring");
+ 
+ /*
+  * Complete vring structure - ties together desc, avail, and used.
