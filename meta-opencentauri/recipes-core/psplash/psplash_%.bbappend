@@ -4,10 +4,10 @@ SRC_URI += " \
     file://psplash-bar.png \
 "
 SPLASH_IMAGES = " \
-    file://cosmos_1.png;outsuffix=default \
+    file://cosmos_xmas.png;outsuffix=default \
 "
 
-PR = "r2"
+PR = "r3"
 
 do_compile:prepend() {
     import subprocess
