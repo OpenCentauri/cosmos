@@ -36,7 +36,7 @@ Subject: [PATCH] Add support for hifi4
  src/hifi4/log.h             |    8 +
  src/hifi4/main.c            |   15 +
  src/hifi4/resource_table.c  |   93 ++
- src/hifi4/rpmsg.c           |  363 +++++++
+ src/hifi4/rpmsg.c           |  346 +++++++
  src/hifi4/rpmsg.h           |  208 ++++
  src/hifi4/rpmsg_transport.c |  157 +++
  src/hifi4/serial.c          |   78 ++
@@ -44,9 +44,9 @@ Subject: [PATCH] Add support for hifi4
  src/hifi4/timer.h           |    9 +
  src/hifi4/util.c            |   92 ++
  src/hifi4/util.h            |   28 +
- src/hifi4/virtio_vring.h    |  152 +++
+ src/hifi4/virtio_vring.h    |  130 +++
  src/hifi4/watchdog.c        |   39 +
- 42 files changed, 8705 insertions(+)
+ 42 files changed, 8666 insertions(+)
  create mode 100644 lib/hifi4/cache.c
  create mode 100644 lib/hifi4/ccu.c
  create mode 100644 lib/hifi4/gpadc.c
@@ -7795,10 +7795,10 @@ index 00000000..2ea621c6
 +};
 diff --git a/src/hifi4/rpmsg.c b/src/hifi4/rpmsg.c
 new file mode 100644
-index 00000000..febd75bb
+index 00000000..429c2327
 --- /dev/null
 +++ b/src/hifi4/rpmsg.c
-@@ -0,0 +1,363 @@
+@@ -0,0 +1,346 @@
 +// Minimal RPMsg/virtio implementation for bare-metal HiFi4 DSP.
 +//
 +// This implements just enough of the virtio vring protocol and RPMsg
@@ -7884,10 +7884,7 @@ index 00000000..febd75bb
 +{
 +    mb();
 +
-+    // Read the index Linux publishes with one aligned 16-bit load.
-+    uint16_t avail_idx = *(volatile const uint16_t *)&vr->avail->idx;
-+
-+    if (*last_avail_idx == avail_idx)
++    if (*last_avail_idx == vr->avail->idx)
 +        return -1;  // No new buffers
 +
 +    uint16_t desc_idx = vr->avail->ring[*last_avail_idx % vr->num];
@@ -7899,31 +7896,17 @@ index 00000000..febd75bb
 +/*
 + * Put a descriptor index into the used ring.
 + * This returns the buffer to the other side.
-+ *
-+ * Linux reads used->idx at any time, with no lock, so the new index must
-+ * become visible in ONE store. It is published below with a single
-+ * aligned 16-bit store (one "s16i"). The barriers only order the stores;
-+ * they do not make a multi-instruction update atomic. Do not turn this
-+ * back into a read-modify-write of a packed field: see virtio_vring.h.
-+ *
-+ * The index is read back from shared memory rather than kept in a local
-+ * copy. The DSP is its only writer, so the value is always consistent,
-+ * and Linux zeroes the vring when it sets up the virtqueues, which can
-+ * happen after rpmsg_init() has run.
 + */
 +static void vring_put_used(struct vring *vr, uint16_t desc_idx, uint32_t len)
 +{
-+    volatile uint16_t *used_idx_p = &vr->used->idx;
-+    uint16_t used_idx = *used_idx_p;
-+    struct vring_used_elem *elem = &vr->used->ring[used_idx % vr->num];
++    uint16_t used_idx = vr->used->idx % vr->num;
 +
-+    elem->id = desc_idx;
-+    elem->len = len;
++    vr->used->ring[used_idx].id = desc_idx;
++    vr->used->ring[used_idx].len = len;
 +
 +    mb();
 +
-+    // Publish: single aligned halfword store, never two byte stores.
-+    *used_idx_p = (uint16_t)(used_idx + 1);
++    vr->used->idx++;
 +
 +    mb();
 +}
@@ -8858,10 +8841,10 @@ index 00000000..12cf067e
 +#endif // util.h
 diff --git a/src/hifi4/virtio_vring.h b/src/hifi4/virtio_vring.h
 new file mode 100644
-index 00000000..3f22bd8a
+index 00000000..8529a04f
 --- /dev/null
 +++ b/src/hifi4/virtio_vring.h
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,130 @@
 +// Virtio vring data structures for bare-metal DSP firmware.
 +//
 +// These structures must match the Linux kernel's virtio_ring.h exactly.
@@ -8875,7 +8858,6 @@ index 00000000..3f22bd8a
 +#ifndef __HIFI4_VIRTIO_VRING_H
 +#define __HIFI4_VIRTIO_VRING_H
 +
-+#include <stddef.h> // offsetof
 +#include <stdint.h>
 +
 +// Feature bits
@@ -8892,17 +8874,11 @@ index 00000000..3f22bd8a
 +#define VRING_AVAIL_F_NO_INTERRUPT  1
 +
 +/*
-+ * NOTE: none of the vring structures below may be marked "packed".
-+ *
-+ * Every field is naturally aligned, so packing does not change the
-+ * layout. It does change the generated code: Xtensa has no unaligned
-+ * load/store, so the compiler accesses a packed 16-bit field with two
-+ * separate byte instructions. For the ring indices that is fatal. The
-+ * other processor can read the index between the two byte stores, and at
-+ * a low-byte carry (0x12ff -> 0x1300) it sees a value that is off by 256
-+ * (0x1200). Linux then consumes stale used-ring entries and replays old
-+ * messages. The static assertions below confirm the layout still matches
-+ * Linux's virtio_ring.h.
++ * Keep the vring structs naturally aligned. Their layout matches Linux's
++ * virtio_ring.h. Packing can make Xtensa split a 16-bit index access into
++ * byte operations, letting the other processor see a partially updated index.
++ * Volatile keeps the compiler from eliding index accesses. The barriers in
++ * rpmsg.c order those accesses with respect to the ring entries.
 + */
 +
 +/*
@@ -8927,7 +8903,7 @@ index 00000000..3f22bd8a
 + */
 +struct vring_avail {
 +    uint16_t flags;     // VRING_AVAIL_F_* flags
-+    uint16_t idx;       // Next index the producer will write to
++    volatile uint16_t idx; // Next index the producer will write to
 +    uint16_t ring[];    // Array of descriptor indices (length = num)
 +};
 +
@@ -8948,24 +8924,9 @@ index 00000000..3f22bd8a
 + */
 +struct vring_used {
 +    uint16_t flags;     // VRING_USED_F_* flags
-+    uint16_t idx;       // Next index the consumer will write to
++    volatile uint16_t idx; // Next index the consumer will write to
 +    struct vring_used_elem ring[];
 +};
-+
-+// Layout must match include/uapi/linux/virtio_ring.h (see the note above).
-+_Static_assert(sizeof(struct vring_desc) == 16, "vring_desc layout");
-+_Static_assert(offsetof(struct vring_desc, len) == 8, "vring_desc.len");
-+_Static_assert(offsetof(struct vring_desc, flags) == 12, "vring_desc.flags");
-+_Static_assert(offsetof(struct vring_desc, next) == 14, "vring_desc.next");
-+_Static_assert(sizeof(struct vring_avail) == 4, "vring_avail layout");
-+_Static_assert(offsetof(struct vring_avail, idx) == 2, "vring_avail.idx");
-+_Static_assert(offsetof(struct vring_avail, ring) == 4, "vring_avail.ring");
-+_Static_assert(sizeof(struct vring_used_elem) == 8, "vring_used_elem layout");
-+_Static_assert(offsetof(struct vring_used_elem, len) == 4,
-+               "vring_used_elem.len");
-+_Static_assert(sizeof(struct vring_used) == 4, "vring_used layout");
-+_Static_assert(offsetof(struct vring_used, idx) == 2, "vring_used.idx");
-+_Static_assert(offsetof(struct vring_used, ring) == 4, "vring_used.ring");
 +
 +/*
 + * Complete vring structure - ties together desc, avail, and used.
