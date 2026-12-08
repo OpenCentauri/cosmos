@@ -44,9 +44,9 @@ Subject: [PATCH] Add support for hifi4
  src/hifi4/timer.h           |    9 +
  src/hifi4/util.c            |   92 ++
  src/hifi4/util.h            |   28 +
- src/hifi4/virtio_vring.h    |  122 +++
+ src/hifi4/virtio_vring.h    |  130 +++
  src/hifi4/watchdog.c        |   39 +
- 42 files changed, 8658 insertions(+)
+ 42 files changed, 8666 insertions(+)
  create mode 100644 lib/hifi4/cache.c
  create mode 100644 lib/hifi4/ccu.c
  create mode 100644 lib/hifi4/gpadc.c
@@ -8841,10 +8841,10 @@ index 00000000..12cf067e
 +#endif // util.h
 diff --git a/src/hifi4/virtio_vring.h b/src/hifi4/virtio_vring.h
 new file mode 100644
-index 00000000..237f19b6
+index 00000000..8529a04f
 --- /dev/null
 +++ b/src/hifi4/virtio_vring.h
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,130 @@
 +// Virtio vring data structures for bare-metal DSP firmware.
 +//
 +// These structures must match the Linux kernel's virtio_ring.h exactly.
@@ -8874,6 +8874,14 @@ index 00000000..237f19b6
 +#define VRING_AVAIL_F_NO_INTERRUPT  1
 +
 +/*
++ * Keep the vring structs naturally aligned. Their layout matches Linux's
++ * virtio_ring.h. Packing can make Xtensa split a 16-bit index access into
++ * byte operations, letting the other processor see a partially updated index.
++ * Volatile keeps the compiler from eliding index accesses. The barriers in
++ * rpmsg.c order those accesses with respect to the ring entries.
++ */
++
++/*
 + * Vring descriptor - describes a single buffer.
 + *
 + * The descriptor table is a flat array of these. Each entry points to
@@ -8884,7 +8892,7 @@ index 00000000..237f19b6
 +    uint32_t len;       // Length of the buffer in bytes
 +    uint16_t flags;     // VRING_DESC_F_* flags
 +    uint16_t next;      // Next descriptor index if VRING_DESC_F_NEXT set
-+} __attribute__((packed));
++};
 +
 +/*
 + * Available ring - producer (sender) adds buffer indices here.
@@ -8895,9 +8903,9 @@ index 00000000..237f19b6
 + */
 +struct vring_avail {
 +    uint16_t flags;     // VRING_AVAIL_F_* flags
-+    uint16_t idx;       // Next index the producer will write to
++    volatile uint16_t idx; // Next index the producer will write to
 +    uint16_t ring[];    // Array of descriptor indices (length = num)
-+} __attribute__((packed));
++};
 +
 +/*
 + * Used ring element - one completed buffer.
@@ -8905,7 +8913,7 @@ index 00000000..237f19b6
 +struct vring_used_elem {
 +    uint32_t id;        // Index of the descriptor chain head
 +    uint32_t len;       // Number of bytes written by the consumer
-+} __attribute__((packed));
++};
 +
 +/*
 + * Used ring - consumer (receiver) adds completed buffer indices here.
@@ -8916,9 +8924,9 @@ index 00000000..237f19b6
 + */
 +struct vring_used {
 +    uint16_t flags;     // VRING_USED_F_* flags
-+    uint16_t idx;       // Next index the consumer will write to
++    volatile uint16_t idx; // Next index the consumer will write to
 +    struct vring_used_elem ring[];
-+} __attribute__((packed));
++};
 +
 +/*
 + * Complete vring structure - ties together desc, avail, and used.
