@@ -53,7 +53,7 @@ case "$1" in
             exit 0
         else
             PSPLASH_FIFO_DIR="/var/psplash" psplash-write "MSG Flashing canvas. DO NOT POWER OFF"
-            if mcu-flasher --canvas --timeout 10 --firmware $KATAPULT_DEPLOYER --no-wait $SERIALPORT --firmware-version 6.4.9; then
+            if mcu-flasher --canvas --timeout 10 --firmware $KATAPULT_DEPLOYER --no-wait $SERIALPORT --firmware-version 9.9.9; then
                 sleep 3
                 echo "Bootloader deployer flashed successfully, clearing installed version."
                 rm -f $INSTALLED_VERSION
