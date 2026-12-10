@@ -46,7 +46,7 @@ case "$1" in
                 echo "Attempting bootloader upgrade..."
                 gpioset --chip gpiochip0 --toggle 2s,0 $GPIO=0
                 sleep 1
-                if mcu-flasher --firmware $KATAPULT_DEPLOYER --no-wait $SERIALPORT --firmware-version 6.4.9; then
+                if mcu-flasher --firmware $KATAPULT_DEPLOYER --no-wait $SERIALPORT --firmware-version 9.9.9; then
                     echo "Bootloader deployer flashed successfully, clearing installed version."
                     rm -f $INSTALLED_VERSION
                     sleep 1
