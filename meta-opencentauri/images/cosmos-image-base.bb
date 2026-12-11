@@ -36,6 +36,7 @@ CORE_IMAGE_EXTRA_INSTALL += "\
     ustreamer \
     swupdate \
     u-boot-fw-utils \
+    u-boot-env \
     zram \
     usb-automount \
     dev-by-id \
