@@ -28,12 +28,30 @@ _For detailed technical and build information [See development info](./Developme
 - Additionally all the major benefits of OC V3.0 (eliminating excessive outgoing traffic, homing changes to increase cable durability, fixed mid-print fan control)
 
 ## Sounds great but what's the catch?
-COSMOS is not currently stable so you should not install the early beta builds on any production machine or printer that you cannot afford to wait for a bugfix if problems arise. However if you are in a position to try the beta build any feedback and bug reports will greatly help the Dev team polish the firmware!
+COSMOS is stable enough for everyday printing, but it is still actively developed. Functionality can change between releases, and newer features have been tested less than the rest of the firmware. 
 
+Read [the changelogs](https://github.com/OpenCentauri/cosmos/releases) before updating, and report anything you run into, since feedback and bug reports help the dev team polish the firmware!
 ## Do I need any additional hardware to run COSMOS?
 No, COSMOS runs entirely on the stock hardware and no additional boards or equipment is required other than a flash drive 
 ## How do I install COSMOS?
-Instructions are available on the [releases page](https://github.com/OpenCentauri/cosmos/releases), you will want to use the most recent version but instructions are listed on the first release to not be redundant. Briefly, if you already have regular opencentauri installed you just need to take a fat32 formatted thumb drive with OC extracted (you can reuse the one you used to install opencentauri) and place the COSMOS update.swu file in the install_opencentauri folder, put the thumb drive in the printer and do the normal process of importing the IMPORT_ME_DO_NOT_PRINT file as you did to install opencentauri.
+Full, up-to-date instructions are in the [install guide on the OpenCentauri docs](https://docs.opencentauri.cc/klipper-conversion/cosmos/install/). The process differs by printer.
+
+### Centauri Carbon 1
+- Extract the `install_opencentauri` folder from the [OpenCentauri installer](https://github.com/OpenCentauri/oc-installer/releases/latest/download/oc-installer.zip) to a FAT32 USB drive.
+   - For an offline install, also place the COSMOS [`update.swu`](https://github.com/OpenCentauri/cosmos/releases/latest/download/update.swu) in the `install_opencentauri` folder.
+- On the printer, open the `install_opencentauri` folder on the USB drive, touch and hold `IMPORT_ME_DO_NOT_PRINT`, then tap `Import`.
+- Choose `Install OpenCentauri` > `Install COSMOS (Online)`, or `Install OpenCentauri From USB` for an offline install.
+- Use the [OpenCentauri COSMOS OrcaSlicer profile for CC1](https://cloud.orcaslicer.com/b/3fad3c38f25f), required for COSMOS 26.07.0 and later.
+
+### Centauri Carbon 2 / Centauri 2
+> The touch-and-hold import method does **not** work on these printers.
+
+- Download the `cc2_eeb001_*.zip.sig` (Centauri Carbon 2) or `c2_eeb001_*.zip.sig` (Centauri 2) file from the [latest release](https://github.com/OpenCentauri/cosmos/releases/latest).
+- Put it on a FAT32 USB drive and install it from the printer's offline updates menu.
+- Back up `ELEGOO.txt` from the USB drive and keep it somewhere safe.
+- Use the [OpenCentauri COSMOS OrcaSlicer profile for CC2](https://cloud.orcaslicer.com/b/331b32d95aab), required for COSMOS 26.10.0 and later.
+
+On every printer, run `CHECK_CALIBRATION` > `Calibrate All` before your first print. See the install guide for details.
 
 ## How long does it take to install COSMOS?
 The above process takes <5 minutes to prepare if you already have OC installed, however the first boot after install will take longer than usual because new firmware is being flashed to the toolhead and bed boards. This usually takes 5-10 minutes.
@@ -45,10 +63,10 @@ There is a button in the COSMOS main menu that allows you to revert your printer
 While we cannot say with certainty what elegoo's position is we have not heard of any reports of customers being denied warranty services and part replacements after installing 3rd party firmware such as OpenCentauri.
 
 ## What do I do if I find a bug?
-[Open an issue on GitHub](https://github.com/OpenCentauri/cosmos/issues) and provide a brief description of what happened and the steps to reproduce it. Alternatively you can also drop by the #COSMOS_development channel on the [Opencentauri Discord server](https://discord.gg/t6Cft3wNJ3) to let us know.
+[Open an issue on GitHub](https://github.com/OpenCentauri/yocto-opencentauri/issues) and provide a brief description of what happened and the steps to reproduce it. Alternatively you can also drop by the #COSMOS_development channel on the [Opencentauri Discord server](https://discord.gg/t6Cft3wNJ3) to let us know.
 
 ## Will COSMOS be available for the Centauri Carbon 2?
-Yes, an alpha version of COSMOS for the CC2 is currently being tested and a public beta version will released shortly. Stay tuned!
+Maybe, but developer efforts are focused on the CC1 for the time being
 
 ## Is COSMOS related to the OpenCentauri board?
 No, the OpenCentauri board is another ongoing project to create a much more powerful drop in mainboard replacement for the Centauri Carbon. 
