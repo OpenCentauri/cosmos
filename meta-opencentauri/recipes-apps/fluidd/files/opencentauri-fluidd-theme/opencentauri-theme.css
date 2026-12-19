@@ -139,7 +139,8 @@
     box-shadow: none !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip:not(.app-chip-color),
+/* Vuetify applies filament swatch colors as inline chip backgrounds. */
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip:not(.app-chip-color, [style*="background-color:"]),
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-alert,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-snack__wrapper {
     color: var(--oc-text) !important;
