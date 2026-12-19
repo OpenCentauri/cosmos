@@ -223,14 +223,14 @@
     box-shadow: none !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .background-logo {
+[data-fluidd-theme="OpenCentauri"] .v-application .background-logo {
     right: 0 !important;
     bottom: 0 !important;
     z-index: 0 !important;
     pointer-events: none !important;
-    width: min(38vw, 560px) !important;
+    width: min(20vw, 20vh, 160px) !important;
     height: auto !important;
-    opacity: 0.3 !important;
+    opacity: 0.08 !important;
     filter: grayscale(1) invert(1) brightness(1.15) contrast(1.05) !important;
 }
 [data-fluidd-theme="OpenCentauri"] .toolbar-logo :is(.logo-wrapper, .app-icon),
