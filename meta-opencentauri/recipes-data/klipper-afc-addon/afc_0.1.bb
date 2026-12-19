@@ -1,4 +1,4 @@
-HOMEPAGE = "https://github.com/suchmememanyskill/AFC-Klipper-Add-On"
+HOMEPAGE = "https://github.com/Atomique13/AFC-Klipper-Add-On"
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=db95b6e40dc7d26d8308b6b7375637b6"
 SUMMARY = "AFC-Klipper-Add-On"
@@ -7,14 +7,14 @@ DESCRIPTION = "Automated Filament Changer Software."
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
 SRC_URI = " \
-    git://github.com/suchmememanyskill/AFC-Klipper-Add-On.git;protocol=https;branch=DEV \
+    git://github.com/Atomique13/AFC-Klipper-Add-On.git;protocol=https;branch=DEV \
     file://afc.cfg \
     file://canvas.cfg \
     file://boxturtle.cfg \
     file://canvas_rfid.cfg \
 "
 
-SRCREV = "b1e8e18ba0a155440f5903b6e1a7c07dd4ba7bc4"
+SRCREV = "5d43add39f7be03de9510ab4022b134db08e0b12"
 
 DEPENDS = " \
     python3-native \
@@ -82,4 +82,5 @@ FILES:${PN} = " \
     ${sysconfdir}/klipper/config/extras-readonly/canvas_rfid.cfg \
     ${datadir}/klipper/klippy/extras/temperature_ace.py \
     ${datadir}/klipper/klippy/extras/temperature_afc.py \
+    ${datadir}/klipper/klippy/extras/temperature_cfs.py \
 "
