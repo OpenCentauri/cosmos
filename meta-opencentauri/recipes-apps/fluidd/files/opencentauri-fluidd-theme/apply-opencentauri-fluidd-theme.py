@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import json
 import re
 import sys
@@ -20,12 +21,19 @@ def replace_once(text, old, new, path):
     return text.replace(old, new, 1)
 
 
-def patch_index_html(webroot):
+def asset_revision(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+def patch_index_html(webroot, theme_url):
     path = webroot / "index.html"
     text = path.read_text()
     text = re.sub(r"<title>.*?</title>", f"<title>{APP_NAME}</title>", text, count=1)
-    # Add data-fluidd-theme to html tag for immediate CSS scoping (prevents FOUC)
-    text = text.replace("<html lang=\"en\">", f'<html lang="en" data-fluidd-theme="{APP_NAME}">')
+    # Apply the default theme before Vue starts to avoid a flash of unstyled content.
+    text = text.replace(
+        '<html lang="en">',
+        f'<html lang="en" data-fluidd-theme="{APP_NAME}" data-fluidd-default-accent>',
+    )
     text = re.sub(
         r'<meta name="description" content="[^"]*" />',
         f'<meta name="description" content="{DESCRIPTION}" />',
@@ -71,7 +79,7 @@ def patch_index_html(webroot):
     if THEME_CSS not in text:
         text = text.replace(
             '<link rel="manifest" href="./manifest.webmanifest">',
-            f'<link rel="stylesheet" href="./{THEME_CSS}">\n  <link rel="manifest" href="./manifest.webmanifest">',
+            f'<link rel="stylesheet" href="./{theme_url}">\n  <link rel="manifest" href="./manifest.webmanifest">',
             1,
         )
     path.write_text(text)
@@ -131,7 +139,7 @@ def patch_config(webroot):
 
 
 def patch_main_bundle(webroot):
-    """Patch the main JS bundle to add theme-aware dataset toggling."""
+    """Patch the main JS bundle to expose the active theme and accent in HTML."""
     bundles = sorted((webroot / "assets").glob("index-*.js"))
     if len(bundles) != 1:
         raise RuntimeError(f"{webroot}: expected exactly one assets/index-*.js bundle, found {len(bundles)}")
@@ -159,7 +167,9 @@ def patch_main_bundle(webroot):
         f'n.dark=t.isDark,n.currentTheme.primary=t.color,'
         f'n.currentTheme[`primary-offset`]=new {color_class}(t.color).desaturate(5).darken(10).toHexString(),'
         f'n.themes.dark.logo=t.logo.light,n.themes.light.logo=t.logo.dark;'
-        f'document.documentElement.dataset.fluiddTheme=(t.logo?.src===`logo_opencentauri.svg`)?`OpenCentauri`:``}}'
+        'let root=document.documentElement;'
+        f'root.dataset.fluiddTheme=(t.logo?.src===`{LOGO_SRC}`)?`{APP_NAME}`:``;'
+        f'root.toggleAttribute(`data-fluidd-default-accent`,t.color.toUpperCase()===`{PRIMARY_COLOR}`)}}'
     )
     text = text.replace(old_on_theme_change, new_on_theme_change, 1)
 
@@ -169,6 +179,7 @@ def patch_main_bundle(webroot):
     text = replace_once(text, old_icon, new_icon, path)
 
     path.write_text(text)
+    return path
 
 
 def patch_state_chunk(webroot):
@@ -182,9 +193,36 @@ def patch_state_chunk(webroot):
         if old_theme in text:
             text = text.replace(old_theme, new_theme, 1)
             path.write_text(text)
-            return  # Patched successfully
+            return path
 
     raise RuntimeError(f"{webroot}/assets: expected hardcoded default theme not found in any JS bundle")
+
+
+def patch_service_worker(webroot, theme_url, patched_bundles):
+    path = webroot / "sw.js"
+    text = path.read_text()
+    match = re.search(r'\[\{"revision":(?:null|"[^"]+"),"url":"index\.html"\}', text)
+    if not match:
+        raise RuntimeError(f"{path}: expected Fluidd precache manifest not found")
+
+    manifest, end = json.JSONDecoder().raw_decode(text, match.start())
+    entries = {entry["url"]: entry for entry in manifest}
+    # Workbox's original revisions describe the files before branding was applied.
+    assets = (
+        "index.html",
+        "manifest.webmanifest",
+        LOGO_SRC,
+        ICON_SRC,
+        WORDMARK_SRC,
+        THEME_CSS,
+        *patched_bundles,
+    )
+    for asset in assets:
+        url = theme_url if asset == THEME_CSS else asset
+        entries[url] = {"revision": asset_revision(webroot / asset), "url": url}
+
+    manifest_json = json.dumps(list(entries.values()), separators=(",", ":"))
+    path.write_text(text[:match.start()] + manifest_json + text[end:])
 
 
 def verify_assets(webroot):
@@ -200,11 +238,12 @@ def main():
 
     webroot = Path(sys.argv[1])
     verify_assets(webroot)
-    patch_index_html(webroot)
+    theme_url = f"{THEME_CSS}?v={asset_revision(webroot / THEME_CSS)}"
+    patch_index_html(webroot, theme_url)
     patch_manifest(webroot)
     patch_config(webroot)
-    patch_main_bundle(webroot)
-    patch_state_chunk(webroot)
+    patched_bundles = (patch_main_bundle(webroot), patch_state_chunk(webroot))
+    patch_service_worker(webroot, theme_url, [path.relative_to(webroot).as_posix() for path in patched_bundles])
 
 
 if __name__ == "__main__":
