@@ -326,10 +326,9 @@
     filter: grayscale(1) invert(1) brightness(0.82);
 }
 
+/* The inline logo is about 2,600 paths and the background image above replaces it, so skip its layout and paint. */
 [data-fluidd-theme="OpenCentauri"] :is(.toolbar-logo, .app-logo-container) .app-logo svg {
-    display: block;
-    opacity: 0;
-    pointer-events: none;
+    display: none;
 }
 
 [data-fluidd-theme="OpenCentauri"] .toolbar-title {
