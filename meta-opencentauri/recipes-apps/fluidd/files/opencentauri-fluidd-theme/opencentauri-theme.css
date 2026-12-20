@@ -39,6 +39,22 @@
     --v-primary-offset-base: var(--oc-primary-muted);
 }
 
+/* The default accent is too light to read on light surfaces. */
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--light.v-application {
+    --v-primary-base: #4b4f54;
+    --v-primary-lighten1: #62676d;
+    --v-primary-lighten2: #7a8087;
+    --v-primary-darken1: #363a3e;
+    --v-primary-darken2: #24272a;
+    --v-primary-offset-base: #363a3e;
+    --v-anchor-base: #4b4f54;
+}
+
+/* Fluidd picks dark button text from the stored accent, not from the override above. */
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--light.v-application .v-btn.primary.v-btn--has-bg:not(.v-btn--disabled) {
+    color: #ffffff !important;
+}
+
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-main {
     position: relative;
     z-index: 1;
