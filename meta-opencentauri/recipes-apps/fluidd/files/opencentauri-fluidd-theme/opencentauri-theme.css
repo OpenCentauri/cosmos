@@ -176,7 +176,7 @@
 }
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application :is(.v-badge__badge, .v-snack__wrapper):is(.success, .info, .warning, .error),
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-snack__wrapper:is(.success, .info, .warning, .error) .v-snack__action .v-btn {
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-snack__wrapper:is(.success, .info, .warning, .error) .v-snack__action .v-btn--text {
     color: var(--oc-bg) !important;
 }
 
