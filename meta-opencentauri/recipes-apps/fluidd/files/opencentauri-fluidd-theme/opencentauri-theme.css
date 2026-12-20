@@ -175,9 +175,16 @@
     color: #ffffff !important;
 }
 
+/* The muted status fills need dark text. Filled snackbar buttons, floating buttons and icons with their own color keep it. */
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application :is(.v-badge__badge, .v-snack__wrapper):is(.success, .info, .warning, .error),
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-snack__wrapper:is(.success, .info, .warning, .error) .v-snack__action .v-btn--text {
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-snack__wrapper:is(.success, .info, .warning, .error) .v-snack__action .v-btn--text,
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-btn.v-btn--has-bg:is(.success, .info, .warning, .error):not(.v-btn--disabled, .v-btn--fab) {
     color: var(--oc-bg) !important;
+}
+
+/* Floating status buttons hold only an icon. Full white matches the toolbar emergency stop. */
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-btn--fab.v-btn--has-bg:is(.success, .info, .warning, .error):not(.v-btn--disabled) {
+    color: #ffffff !important;
 }
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-badge__badge {
