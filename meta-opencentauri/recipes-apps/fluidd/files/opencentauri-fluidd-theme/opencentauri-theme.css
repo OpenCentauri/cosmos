@@ -227,7 +227,7 @@
     background-color: #2a2a2a !important;
 }
 
-[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--dark.v-application :is(.v-slider__track-fill, .v-slider__thumb, .v-tabs-slider) {
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--dark.v-application :is(.v-slider__track-fill, .v-slider__thumb, .v-tabs-slider, .v-progress-linear__determinate.primary, .v-progress-linear__indeterminate.primary) {
     background-color: var(--oc-primary-muted) !important;
     border-color: var(--oc-primary-muted) !important;
 }
