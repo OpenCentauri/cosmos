@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import json
 import re
 import sys
@@ -20,7 +21,11 @@ def replace_once(text, old, new, path):
     return text.replace(old, new, 1)
 
 
-def patch_index_html(webroot):
+def asset_revision(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+def patch_index_html(webroot, theme_url):
     path = webroot / "index.html"
     text = path.read_text()
     text = re.sub(r"<title>.*?</title>", f"<title>{APP_NAME}</title>", text, count=1)
@@ -71,7 +76,7 @@ def patch_index_html(webroot):
     if THEME_CSS not in text:
         text = text.replace(
             '<link rel="manifest" href="./manifest.webmanifest">',
-            f'<link rel="stylesheet" href="./{THEME_CSS}">\n  <link rel="manifest" href="./manifest.webmanifest">',
+            f'<link rel="stylesheet" href="./{theme_url}">\n  <link rel="manifest" href="./manifest.webmanifest">',
             1,
         )
     path.write_text(text)
@@ -169,6 +174,7 @@ def patch_main_bundle(webroot):
     text = replace_once(text, old_icon, new_icon, path)
 
     path.write_text(text)
+    return path
 
 
 def patch_state_chunk(webroot):
@@ -182,9 +188,36 @@ def patch_state_chunk(webroot):
         if old_theme in text:
             text = text.replace(old_theme, new_theme, 1)
             path.write_text(text)
-            return  # Patched successfully
+            return path
 
     raise RuntimeError(f"{webroot}/assets: expected hardcoded default theme not found in any JS bundle")
+
+
+def patch_service_worker(webroot, theme_url, patched_bundles):
+    path = webroot / "sw.js"
+    text = path.read_text()
+    match = re.search(r'\[\{"revision":(?:null|"[^"]+"),"url":"index\.html"\}', text)
+    if not match:
+        raise RuntimeError(f"{path}: expected Fluidd precache manifest not found")
+
+    manifest, end = json.JSONDecoder().raw_decode(text, match.start())
+    entries = {entry["url"]: entry for entry in manifest}
+    # Workbox's original revisions describe the files before branding was applied.
+    assets = (
+        "index.html",
+        "manifest.webmanifest",
+        LOGO_SRC,
+        ICON_SRC,
+        WORDMARK_SRC,
+        THEME_CSS,
+        *patched_bundles,
+    )
+    for asset in assets:
+        url = theme_url if asset == THEME_CSS else asset
+        entries[url] = {"revision": asset_revision(webroot / asset), "url": url}
+
+    manifest_json = json.dumps(list(entries.values()), separators=(",", ":"))
+    path.write_text(text[:match.start()] + manifest_json + text[end:])
 
 
 def verify_assets(webroot):
@@ -200,11 +233,12 @@ def main():
 
     webroot = Path(sys.argv[1])
     verify_assets(webroot)
-    patch_index_html(webroot)
+    theme_url = f"{THEME_CSS}?v={asset_revision(webroot / THEME_CSS)}"
+    patch_index_html(webroot, theme_url)
     patch_manifest(webroot)
     patch_config(webroot)
-    patch_main_bundle(webroot)
-    patch_state_chunk(webroot)
+    patched_bundles = (patch_main_bundle(webroot), patch_state_chunk(webroot))
+    patch_service_worker(webroot, theme_url, [path.relative_to(webroot).as_posix() for path in patched_bundles])
 
 
 if __name__ == "__main__":
