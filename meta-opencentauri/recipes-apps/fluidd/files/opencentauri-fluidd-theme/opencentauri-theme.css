@@ -171,7 +171,8 @@
     background-color: rgba(185, 130, 130, 0.2) !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-badge__badge:not(.success, .info, .warning, .error) {
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-badge__badge:not(.primary, .success, .info, .warning, .error),
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--dark.v-application .v-badge__badge.primary {
     background-color: #333333 !important;
     color: #ffffff !important;
 }
