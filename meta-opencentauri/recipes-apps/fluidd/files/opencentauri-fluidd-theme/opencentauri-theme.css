@@ -55,6 +55,12 @@
     color: #ffffff !important;
 }
 
+/* Vuetify writes the stored accent inline on some buttons, such as the accent picker. Keep in step with PRIMARY_COLOR. */
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--light.v-application .v-btn:is(.v-btn--outlined, .v-btn--text):is([style^="color: rgb(216, 218, 220)"], [style*="; color: rgb(216, 218, 220)"]) {
+    color: var(--v-primary-base) !important;
+    caret-color: var(--v-primary-base) !important;
+}
+
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-main {
     position: relative;
     z-index: 1;
