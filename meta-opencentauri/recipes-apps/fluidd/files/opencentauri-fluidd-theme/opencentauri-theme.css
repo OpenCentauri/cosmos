@@ -252,6 +252,15 @@
     box-shadow: none !important;
 }
 
+/* AFC tiles use Vuetify's grey darken-3, which is lighter than every theme surface. */
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application :is(.afc-unit-lane, .border-1).grey.darken-3 {
+    background-color: var(--oc-surface-raised) !important;
+}
+
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application :is(.afc-unit-lane, .border-1).grey.darken-3:not(.border-primary, .border-success, .border-warning, .border-error) {
+    border-color: var(--oc-border) !important;
+}
+
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .background-logo {
     right: 0 !important;
     bottom: 0 !important;
