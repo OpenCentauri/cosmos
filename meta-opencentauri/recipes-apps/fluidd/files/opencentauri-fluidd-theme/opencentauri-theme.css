@@ -50,14 +50,6 @@
     background-color: transparent !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-app-bar,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-toolbar,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-toolbar__content,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-toolbar__extension {
-    background-color: var(--oc-bg) !important;
-    border-color: var(--oc-border) !important;
-}
-
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-navigation-drawer,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-navigation-drawer .v-navigation-drawer__content,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-list {
@@ -75,6 +67,15 @@
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-stepper {
     color: var(--oc-text) !important;
     background-color: var(--oc-surface) !important;
+    border-color: var(--oc-border) !important;
+}
+
+/* Toolbars are sheets too. This has the same specificity as the sheet rule above, so it must stay after it. */
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-app-bar,
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-toolbar,
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-toolbar__content,
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-toolbar__extension {
+    background-color: var(--oc-bg) !important;
     border-color: var(--oc-border) !important;
 }
 
