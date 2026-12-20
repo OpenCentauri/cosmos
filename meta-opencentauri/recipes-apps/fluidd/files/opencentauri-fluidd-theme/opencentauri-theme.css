@@ -289,7 +289,8 @@
     bottom: 0 !important;
     z-index: 0 !important;
     pointer-events: none !important;
-    width: min(38vw, 560px) !important;
+    /* The 70vh term keeps it below the app bar on short screens, such as a phone in landscape. */
+    width: min(38vw, 560px, 70vh) !important;
     height: auto !important;
 }
 
