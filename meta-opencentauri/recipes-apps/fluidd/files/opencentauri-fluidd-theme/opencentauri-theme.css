@@ -75,7 +75,7 @@
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-navigation-drawer,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-navigation-drawer .v-navigation-drawer__content,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-list {
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-navigation-drawer .v-list.v-sheet {
     background-color: #080808 !important;
 }
 
