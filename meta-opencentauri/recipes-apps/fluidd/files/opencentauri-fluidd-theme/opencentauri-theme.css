@@ -14,10 +14,6 @@
     --oc-info: #8d98a6;
     --oc-warning: #b9a77a;
     --oc-error: #b98282;
-    --v-primary-base: var(--oc-primary);
-    --v-primary-lighten1: #eeeeee;
-    --v-primary-darken1: #aeb2b6;
-    --v-primary-offset-base: #aeb2b6;
     --v-secondary-base: #8d8d8d;
     --v-card-heading-base: #1b1b1b;
     --v-btncolor-base: #202020;
@@ -36,6 +32,13 @@
     background: var(--oc-bg) !important;
 }
 
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--dark.v-application {
+    --v-primary-base: var(--oc-primary);
+    --v-primary-lighten1: #eeeeee;
+    --v-primary-darken1: var(--oc-primary-muted);
+    --v-primary-offset-base: var(--oc-primary-muted);
+}
+
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-main {
     position: relative;
     z-index: 1;
@@ -44,7 +47,7 @@
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-main,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-main__wrap,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-application--wrap {
-    background: transparent !important;
+    background-color: transparent !important;
 }
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-app-bar,
@@ -123,12 +126,12 @@
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-list-item--active,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-tab--active,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-btn.primary,
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--dark.v-application .v-btn.primary,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-btn.accent {
     color: #ffffff !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-btn.primary,
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--dark.v-application .v-btn.primary,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-btn.accent {
     background-color: #2a2a2a !important;
     border: thin solid var(--oc-border-strong) !important;
@@ -139,7 +142,7 @@
 }
 
 /* Vuetify applies filament swatch colors as inline chip backgrounds. */
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip:not(.app-chip-color, [style*="background-color:"]),
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip:not(.app-chip-color, .v-chip--outlined, [style*="background-color:"]),
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-alert:not(.v-alert--text, .v-alert--outlined),
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-snack__wrapper:not(.success, .info, .warning, .error) {
     color: var(--oc-text) !important;
@@ -148,22 +151,22 @@
 }
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-alert.success,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip.success {
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip.success:not(.v-chip--outlined) {
     background-color: rgba(143, 163, 146, 0.18) !important;
 }
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-alert.info,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip.info {
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip.info:not(.v-chip--outlined) {
     background-color: rgba(141, 152, 166, 0.18) !important;
 }
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-alert.warning,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip.warning {
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip.warning:not(.v-chip--outlined) {
     background-color: rgba(185, 167, 122, 0.2) !important;
 }
 
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-alert.error,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip.error {
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip.error:not(.v-chip--outlined) {
     background-color: rgba(185, 130, 130, 0.2) !important;
 }
 
@@ -216,9 +219,7 @@
     background-color: #2a2a2a !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-slider__track-fill,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-slider__thumb,
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-tabs-slider {
+[data-fluidd-theme="OpenCentauri"][data-fluidd-default-accent] .theme--dark.v-application :is(.v-slider__track-fill, .v-slider__thumb, .v-tabs-slider) {
     background-color: var(--oc-primary-muted) !important;
     border-color: var(--oc-primary-muted) !important;
 }
@@ -255,9 +256,12 @@
     background-repeat: no-repeat;
     background-position: center;
     background-size: 48px 48px;
-    filter: grayscale(1) invert(1) brightness(0.82);
     overflow: hidden;
     pointer-events: none;
+}
+
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application :is(.toolbar-logo, .app-logo-container) .app-logo {
+    filter: grayscale(1) invert(1) brightness(0.82);
 }
 
 [data-fluidd-theme="OpenCentauri"] :is(.toolbar-logo, .app-logo-container) .app-logo svg {
@@ -266,15 +270,26 @@
     pointer-events: none;
 }
 
+[data-fluidd-theme="OpenCentauri"] .toolbar-title {
+    min-width: 0;
+    max-width: none;
+}
+
+[data-fluidd-theme="OpenCentauri"] .toolbar-supplemental {
+    flex: 0 0 auto;
+    max-width: none;
+}
+
 [data-fluidd-theme="OpenCentauri"] .printer-title {
     display: flex;
     align-items: center;
-    min-width: 128px;
+    min-width: 0;
 }
 
 [data-fluidd-theme="OpenCentauri"] .printer-title > a {
     display: block;
     width: min(240px, 42vw);
+    max-width: 100%;
     height: 30px;
     overflow: hidden;
     color: transparent;
@@ -286,9 +301,12 @@
     background-size: contain;
 }
 
+[data-fluidd-theme="OpenCentauri"] .theme--light.v-application .printer-title > a {
+    filter: brightness(0);
+}
+
 @media only screen and (max-width: 599px) {
     [data-fluidd-theme="OpenCentauri"] .toolbar-title {
-        max-width: 72%;
         padding-left: 8px;
     }
 
