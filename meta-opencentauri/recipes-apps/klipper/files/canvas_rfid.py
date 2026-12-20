@@ -308,6 +308,8 @@ class CanvasRFID:
             return eventtime + self.poll_interval
         self.uid = uid
         self.filament = self.openrfid.identify(uid, pages)
+        if self.filament is not None:
+            self.filament["uid"] = uid
         if self.filament is None:
             self._respond("tag %s: unrecognised tag" % (uid,))
         else:
