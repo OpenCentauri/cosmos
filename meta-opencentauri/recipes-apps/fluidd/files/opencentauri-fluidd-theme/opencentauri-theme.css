@@ -210,6 +210,10 @@
     border-bottom-color: var(--oc-border) !important;
 }
 
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-data-table--fixed-header thead th {
+    background: var(--oc-surface-muted);
+}
+
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-data-table > .v-data-table__wrapper > table > tbody > tr:hover:not(.v-data-table__expanded__content):not(.v-data-table__empty-wrapper),
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .file-system .theme--dark.v-data-table tr > td.actions div {
     background-color: var(--oc-surface-raised) !important;
