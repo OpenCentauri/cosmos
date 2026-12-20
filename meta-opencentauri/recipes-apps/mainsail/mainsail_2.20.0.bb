@@ -3,9 +3,7 @@ DESCRIPTION = "Mainsail is the popular web interface for managing and \
     controlling 3D printers with Klipper."
 HOMEPAGE = "https://github.com/mainsail-crew/mainsail"
 LICENSE = "GPL-3.0-only"
-LIC_FILES_CHKSUM = "file://index.html;md5=ec818674470b1a5a042b3c94b6a3f05e"
-
-PR = "r1"
+LIC_FILES_CHKSUM = "file://index.html;md5=9366ee6deb5fe026364e96b8adcf7315"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
@@ -13,7 +11,7 @@ SRC_URI = " \
     https://github.com/mainsail-crew/mainsail/releases/download/v${PV}/mainsail.zip;subdir=mainsail \
     file://default.json \
 "
-SRC_URI[sha256sum] = "c4d9d96f89851c6ae0709c2f20725447f3fe8c57cf193869b0083441bd93378a"
+SRC_URI[sha256sum] = "d221290d60ccc4dc7e9de95588c853d9488f5c4534d688e628c4ee41ee1247db"
 
 S = "${UNPACKDIR}/mainsail"
 
