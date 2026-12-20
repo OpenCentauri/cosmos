@@ -103,8 +103,8 @@
     color: var(--oc-text-muted) !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-label:not(.error--text, .success--text),
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-input:not(.error--text, .success--text),
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-label:not(.primary--text, .error--text, .success--text),
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-input:not(.primary--text, .error--text, .success--text),
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-select__selection,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application input,
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application textarea {
