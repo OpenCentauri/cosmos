@@ -61,7 +61,8 @@
     caret-color: var(--v-primary-base) !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-main {
+/* Keeps page content above the background logo in both light and dark mode. */
+[data-fluidd-theme="OpenCentauri"] .v-application .v-main {
     position: relative;
     z-index: 1;
 }
@@ -283,15 +284,22 @@
     border-color: var(--oc-border) !important;
 }
 
-[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .background-logo {
+[data-fluidd-theme="OpenCentauri"] .v-application .background-logo {
     right: 0 !important;
     bottom: 0 !important;
     z-index: 0 !important;
     pointer-events: none !important;
     width: min(38vw, 560px) !important;
     height: auto !important;
+}
+
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .background-logo {
     opacity: 0.3 !important;
     filter: grayscale(1) invert(1) brightness(1.15) contrast(1.05) !important;
+}
+
+[data-fluidd-theme="OpenCentauri"] .theme--light.v-application .background-logo {
+    opacity: 0.2 !important;
 }
 [data-fluidd-theme="OpenCentauri"] :is(.toolbar-logo, .app-logo-container) .app-logo,
 [data-fluidd-theme="OpenCentauri"] :is(.toolbar-logo, .app-logo-container) .app-logo svg {
