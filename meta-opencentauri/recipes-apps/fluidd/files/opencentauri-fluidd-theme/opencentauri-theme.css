@@ -142,6 +142,15 @@
     box-shadow: none !important;
 }
 
+/* Buttons without a color class otherwise keep Fluidd's default fill. Color classes still win. */
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .theme--dark.v-btn.v-btn--has-bg {
+    background-color: var(--v-btncolor-base);
+}
+
+[data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .theme--dark.v-btn-toggle:not(.v-btn-toggle--group) {
+    background: var(--v-btncolor-base);
+}
+
 /* Vuetify applies filament swatch colors as inline chip backgrounds. */
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-chip:not(.app-chip-color, .v-chip--outlined, [style*="background-color:"]),
 [data-fluidd-theme="OpenCentauri"] .theme--dark.v-application .v-alert:not(.v-alert--text, .v-alert--outlined),
