@@ -1,0 +1,70 @@
+Subject: [PATCH] Add opt-in TTC host diagnostics
+
+Record reactor dispatch delays and motion queue horizons on CC1 test builds.
+
+Upstream-Status: Inappropriate [COSMOS CC1 diagnostic build]
+
+diff --git a/klippy/extras/ttc_diagnostics.py b/klippy/extras/ttc_diagnostics.py
+new file mode 100644
+index 00000000..d80bcfc7
+--- /dev/null
++++ b/klippy/extras/ttc_diagnostics.py
+@@ -0,0 +1,58 @@
++# Opt-in host diagnostics for motion queue starvation.
++#
++# This file may be distributed under the terms of the GNU GPLv3 license.
++import logging
++
++
++class TTCDiagnostics:
++    SAMPLE_INTERVAL = 0.050
++    LATE_THRESHOLD = 0.050
++    LOG_INTERVAL = 1.0
++
++    def __init__(self, config):
++        printer = config.get_printer()
++        self.printer = printer
++        self.reactor = printer.get_reactor()
++        self.timer = None
++        self.deadline = 0.0
++        self.last_log = -self.LOG_INTERVAL
++        printer.register_event_handler("klippy:ready", self._ready)
++        printer.register_event_handler("klippy:shutdown", self._shutdown)
++
++    def _ready(self):
++        self.motion = self.printer.lookup_object("motion_queuing")
++        self.deadline = self.reactor.monotonic() + self.SAMPLE_INTERVAL
++        self.timer = self.reactor.register_timer(self._sample, self.deadline)
++
++    def _record(self, now, reason):
++        estimated = self.motion.mcu.estimated_print_time(now)
++        logging.info(
++            "ttc_diagnostics %s now=%.6f scheduled=%.6f late_ms=%.1f "
++            "flush_ahead_ms=%.1f stepgen_ahead_ms=%.1f",
++            reason,
++            now,
++            self.deadline,
++            max(0.0, now - self.deadline) * 1000.0,
++            (self.motion.last_flush_time - estimated) * 1000.0,
++            (self.motion.last_step_gen_time - estimated) * 1000.0,
++        )
++
++    def _sample(self, eventtime):
++        # The dispatch time passed to callbacks can predate earlier callbacks.
++        now = self.reactor.monotonic()
++        if (now - self.deadline >= self.LATE_THRESHOLD
++                and now - self.last_log >= self.LOG_INTERVAL):
++            self._record(now, "late")
++            self.last_log = now
++        self.deadline = now + self.SAMPLE_INTERVAL
++        return self.deadline
++
++    def _shutdown(self):
++        if self.timer is not None:
++            self.reactor.unregister_timer(self.timer)
++            self.timer = None
++            self._record(self.reactor.monotonic(), "shutdown")
++
++
++def load_config(config):
++    return TTCDiagnostics(config)

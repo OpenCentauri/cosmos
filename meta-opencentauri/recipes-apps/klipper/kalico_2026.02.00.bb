@@ -18,6 +18,8 @@ SRC_URI += " \
     file://calibration.cfg \
     file://kamp.cfg \
     file://client.cfg \
+    file://0001-add-opt-in-ttc-diagnostics.patch \
+    file://0002-test-250ms-serial-send-ahead.patch \
 "
 
 SRC_URI:append:centauri-carbon-1 = " file://canvas-toolhead.cfg"
