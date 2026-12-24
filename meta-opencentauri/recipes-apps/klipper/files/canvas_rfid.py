@@ -40,6 +40,8 @@ PAGE_COUNTS_BY_CC_SIZE = {
 # NTAG213 incl. config pages, used when the capability container is unknown
 DEFAULT_LAST_PAGE = 44
 READ_RETRY_TIME = 5.0
+# An unreadable tag that is not seen for this long counts as removed
+FAILED_TAG_GONE_TIME = 3.0
 ELEGOO_MAGIC = bytes((0x36, 0xEE, 0xEE, 0xEE))
 
 # OpenRFID processors for tags this module can read (NTAG / Ultralight)
@@ -178,11 +180,15 @@ class CanvasRFID:
         self.print_stats = None
         self.failed_uid = None
         self.failed_until = 0.0
+        self.failed_seen = 0.0
+        self.failed_reads = 0
         self.uid = None
         # Result of the last tag read; kept after the tag is removed
         self.filament = None
         self.scan_id = 0
         self.scan_time = 0.0
+        # Why the last tag gave no filament: "", "unreadable" or "unrecognised"
+        self.tag_error = ""
         self.errors = 0
         self.poll_timer = self.reactor.register_timer(self._poll_event)
         self.printer.register_event_handler("klippy:ready", self._handle_ready)
@@ -292,34 +298,56 @@ class CanvasRFID:
                 self.printer.send_event(
                     "canvas_rfid:tag", self.name, None, None
                 )
+            if eventtime - self.failed_seen > FAILED_TAG_GONE_TIME:
+                self.failed_uid = None
             return eventtime + self.poll_interval
         uid = data[1:].hex().upper()
         if uid == self.uid:
             return eventtime + self.poll_interval
-        if uid == self.failed_uid and eventtime < self.failed_until:
-            return eventtime + self.poll_interval
+        if uid == self.failed_uid:
+            self.failed_seen = eventtime
+            if eventtime < self.failed_until:
+                return eventtime + self.poll_interval
         pages = self._read_tag()
         if pages is None:
-            # e.g. MIFARE Classic, or a tag at the edge of the field
+            # e.g. MIFARE Classic, or a tag at the edge of the field: retry at
+            # the next poll and only report a tag that fails twice
             if uid != self.failed_uid:
+                self.failed_uid = uid
+                self.failed_reads = 0
+            self.failed_seen = eventtime
+            self.failed_reads += 1
+            if self.failed_reads > 1:
+                self.failed_until = eventtime + READ_RETRY_TIME
+            else:
+                self.failed_until = eventtime
+            if self.failed_reads == 2:
                 self._respond("tag %s not readable (not NTAG?)" % (uid,))
-            self.failed_uid = uid
-            self.failed_until = eventtime + READ_RETRY_TIME
+                self.tag_error = "unreadable"
+                self._schedule_tag_gcode(uid)
             return eventtime + self.poll_interval
+        self.failed_uid = None
         self.uid = uid
         self.filament = self.openrfid.identify(uid, pages)
         if self.filament is None:
+            self.tag_error = "unrecognised"
             self._respond("tag %s: unrecognised tag" % (uid,))
         else:
+            self.tag_error = ""
             self.scan_id += 1
             self.scan_time = eventtime
             self._respond("tag %s: %s" % (uid, self._describe()))
         self.printer.send_event(
             "canvas_rfid:tag", self.name, self.uid, self.filament
         )
-        if self.tag_gcode is not None:
-            self.reactor.register_callback(self._run_tag_gcode)
+        self._schedule_tag_gcode(uid)
         return eventtime + self.poll_interval
+
+    def _schedule_tag_gcode(self, uid):
+        if self.tag_gcode is not None:
+            self.reactor.register_callback(
+                lambda eventtime: self._run_tag_gcode(eventtime, uid)
+            )
 
     def _describe(self):
         f = self.filament
@@ -336,10 +364,13 @@ class CanvasRFID:
         msg = "Canvas RFID %s: %s" % (self.name, msg)
         self.printer.lookup_object("gcode").respond_info(msg)
 
-    def _run_tag_gcode(self, eventtime):
+    def _run_tag_gcode(self, eventtime, uid):
         context = self.gcode_macro.create_template_context(eventtime)
-        context["uid"] = self.uid
-        context["filament"] = dict(self.filament or {})
+        context["uid"] = uid
+        context["filament"] = (
+            {} if self.tag_error else dict(self.filament or {})
+        )
+        context["tag_error"] = self.tag_error
         context["scan_id"] = self.scan_id
         gcode = self.printer.lookup_object("gcode")
         try:
@@ -354,6 +385,7 @@ class CanvasRFID:
             "filament": dict(self.filament or {}),
             "scan_id": self.scan_id,
             "scan_age": eventtime - self.scan_time if self.scan_id else 0.0,
+            "tag_error": self.tag_error,
             "errors": self.errors,
             "version": self.version,
         }
