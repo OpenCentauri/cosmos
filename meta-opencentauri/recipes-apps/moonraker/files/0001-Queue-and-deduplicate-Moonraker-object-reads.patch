@@ -1,0 +1,129 @@
+ moonraker/components/klippy_connection.py | 65 ++++++++++++++++++++++++++++++-
+ 1 file changed, 64 insertions(+), 1 deletion(-)
+
+diff --git a/moonraker/components/klippy_connection.py b/moonraker/components/klippy_connection.py
+index 9e625c2..bf5e7f1 100644
+--- a/moonraker/components/klippy_connection.py
++++ b/moonraker/components/klippy_connection.py
+@@ -7,6 +7,9 @@
+
+ from __future__ import annotations
+ import os
++import copy
++import itertools
++import json
+ import time
+ import logging
+ import getpass
+@@ -55,6 +58,8 @@ CACHE_EXCLUSIONS = {
+     "configfile": ["config", "settings"]
+ }
+
++QUERY_INTERVAL = 0.050
++QUERY_TIMEOUT = 2.0
+ INIT_TIME = .25
+ LOG_ATTEMPT_INTERVAL = int(2. / INIT_TIME + .5)
+ MAX_LOG_ATTEMPTS = 10 * LOG_ATTEMPT_INTERVAL
+@@ -77,6 +82,11 @@ class KlippyConnection:
+         self.connection_task: Optional[asyncio.Task] = None
+         self.closing: bool = False
+         self.subscription_lock = asyncio.Lock()
++        self.query_queue: Dict[
++            str, Tuple[WebRequest, List[asyncio.Future]]
++        ] = {}
++        self.query_task: Optional[asyncio.Task] = None
++        self.next_query_time = 0.0
+         self._klippy_info: Dict[str, Any] = {}
+         self._klippy_identified: bool = False
+         self._klippy_initializing: bool = False
+@@ -606,6 +616,8 @@ class KlippyConnection:
+         if not self.is_connected():
+             raise ServerError("Klippy Host not connected", 503)
+         rpc_method = web_request.get_endpoint()
++        if rpc_method in ("objects/list", "objects/query"):
++            return await self._queue_query(web_request)
+         if rpc_method == "objects/subscribe":
+             return await self._request_subscripton(web_request)
+         else:
+@@ -616,6 +628,45 @@ class KlippyConnection:
+                         "klippy_connection:gcode_received", script)
+             return await self._request_standard(web_request)
+
++    async def _queue_query(self, web_request: WebRequest) -> Any:
++        # Match the entire RPC, ignoring the order of JSON object keys.
++        key = json.dumps(
++            [web_request.get_endpoint(), web_request.get_args()], sort_keys=True
++        )
++        waiter = asyncio.get_running_loop().create_future()
++        _, waiters = self.query_queue.setdefault(key, (web_request, []))
++        waiters.append(waiter)
++        if self.query_task is None or self.query_task.done():
++            self.query_task = self.event_loop.create_task(self._drain_queries())
++        return await waiter
++
++    async def _drain_queries(self) -> None:
++        loop = asyncio.get_running_loop()
++        while self.query_queue:
++            # Leave reads queued during the pause so duplicates can still join.
++            delay = self.next_query_time - loop.time()
++            if delay > 0:
++                await asyncio.sleep(delay)
++                continue
++            # Remove before dispatch so newer reads never join an in-flight RPC.
++            key = next(iter(self.query_queue))
++            request, waiters = self.query_queue.pop(key)
++            if all(waiter.done() for waiter in waiters):
++                continue
++            try:
++                result = await self._request_standard(request, timeout=QUERY_TIMEOUT)
++            except Exception as exc:
++                for waiter in waiters:
++                    if not waiter.done():
++                        waiter.set_exception(exc)
++            else:
++                # Internal callers may modify their copy of the response.
++                for idx, waiter in enumerate(waiters):
++                    if not waiter.done():
++                        waiter.set_result(copy.deepcopy(result) if idx else result)
++            finally:
++                self.next_query_time = loop.time() + QUERY_INTERVAL
++
+     async def _request_subscripton(self, web_request: WebRequest) -> Dict[str, Any]:
+         async with self.subscription_lock:
+             args = web_request.get_args()
+@@ -775,6 +826,11 @@ class KlippyConnection:
+         for request in self.pending_requests.values():
+             request.set_exception(ServerError("Klippy Disconnected", 503))
+         self.pending_requests = {}
++        for _, waiters in self.query_queue.values():
++            for waiter in waiters:
++                if not waiter.done():
++                    waiter.set_exception(ServerError("Klippy Disconnected", 503))
++        self.query_queue.clear()
+         self.subscriptions = {}
+         self.subscription_cache.clear()
+         self._peer_cred = {}
+@@ -811,8 +867,11 @@ class KlippyConnection:
+
+ # Basic KlippyRequest class, easily converted to dict for json encoding
+ class KlippyRequest:
++    # A late reply after a timeout must never match a reused object address.
++    _ids = itertools.count(1)
++
+     def __init__(self, rpc_method: str, params: Dict[str, Any]) -> None:
+-        self.id = id(self)
++        self.id = next(self._ids)
+         self.rpc_method = rpc_method
+         self.params = params
+         self._fut = asyncio.get_running_loop().create_future()
+@@ -826,6 +885,10 @@ class KlippyRequest:
+             except asyncio.TimeoutError:
+                 if timeout is not None:
+                     self._fut.cancel()
++                    logging.warning(
++                        "Klippy request '%s' timed out after %.1fs",
++                        self.rpc_method, timeout
++                    )
+                     raise ServerError("Klippy request timed out", 500) from None
+                 pending_time = time.time() - start_time
+                 logging.info(
