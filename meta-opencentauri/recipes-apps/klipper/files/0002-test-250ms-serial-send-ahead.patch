@@ -7,8 +7,7 @@ Upstream-Status: Inappropriate [COSMOS CC1 diagnostic build]
 diff --git a/klippy/chelper/serialqueue.c b/klippy/chelper/serialqueue.c
 --- a/klippy/chelper/serialqueue.c
 +++ b/klippy/chelper/serialqueue.c
-@@ -92,6 +92,6 @@
- #define MIN_RTO 0.025
+@@ -93,5 +93,5 @@
  #define MAX_RTO 5.000
  #define MAX_PENDING_BLOCKS 12
 -#define MIN_REQTIME_DELTA 0.100
