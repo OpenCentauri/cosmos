@@ -20,7 +20,11 @@ SRC_URI += " \
     file://client.cfg \
 "
 
-SRC_URI:append:centauri-carbon-1 = " file://canvas-toolhead.cfg"
+SRC_URI:append:centauri-carbon-1 = " \
+    file://canvas-toolhead.cfg \
+    file://0001-add-opt-in-ttc-diagnostics.patch \
+    file://0002-test-250ms-serial-send-ahead.patch \
+"
 SRC_URI:append:centauri-carbon-2 = " file://enclosed.cfg"
 
 inherit python3native update-rc.d
