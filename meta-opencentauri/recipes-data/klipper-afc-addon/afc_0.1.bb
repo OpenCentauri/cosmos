@@ -14,7 +14,7 @@ SRC_URI = " \
     file://canvas_rfid.cfg \
 "
 
-SRCREV = "37ccbf3d07f53513c8c966e55021ded069f2af52"
+SRCREV = "ebecaed45649a2d3e29b35ffcae6b11d4b53252b"
 
 DEPENDS = " \
     python3-native \
