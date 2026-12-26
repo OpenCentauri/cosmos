@@ -15,8 +15,8 @@ SRC_URI = "gitsm://github.com/pellcorp/grumpyscreen.git;protocol=https;branch=ma
     file://grumpyscreen.cfg \
 "
 
-SRCREV = "f71bdb6ac1cf4fbd872284236ffea01be6c737f8"
-PR = "428"
+SRCREV = "730e06a52528b0ca226825cb121dfe1265d3d292"
+PR = "448"
 
 RDEPENDS:${PN} = " \
     klipper \
