@@ -27,6 +27,6 @@ SRC_URI = " \
 "
 
 # v${PV}
-SRCREV = "1a0388846138eda9f6eb4258ff227a223afc2f52"
+SRCREV = "5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f"
 
 FILES_${KERNEL_PACKAGE_NAME}-base:append = " ${nonarch_base_libdir}/modules/${KERNEL_VERSION}/modules.builtin.modinfo"
