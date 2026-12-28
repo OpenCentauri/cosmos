@@ -20,6 +20,7 @@ SRC_URI:append = " \
 
 SRC_URI:append:centauri-carbon-2 = " \
 	file://0002-video-add-st77922-panel-and-allwinner-dsi-host.patch \
+	file://0003-video-add-st7102-panel.patch \
 "
 
 ERROR_QA:remove = "patch-status"

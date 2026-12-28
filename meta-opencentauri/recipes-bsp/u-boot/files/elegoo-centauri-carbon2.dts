@@ -140,6 +140,10 @@
 	pinctrl-0 = <&dsi_4lane_pins>;
 	status = "okay";
 
+	/*
+	 * Either panel may be fitted. U-Boot picks one from the "panel"
+	 * environment variable and falls back to the ST77922.
+	 */
 	panel@0 {
 		compatible = "sitronix,st77922";
 		reg = <0>;
@@ -164,6 +168,36 @@
 
 		port {
 			panel_in: endpoint {
+				remote-endpoint = <&dsi_out_panel>;
+			};
+		};
+	};
+
+	/* CC2L: native portrait, mounted rotated by 90 degrees */
+	panel-st7102@0 {
+		compatible = "sitronix,st7102";
+		reg = <0>;
+		backlight = <&backlight>;
+		reset-gpios = <&pio 1 8 GPIO_ACTIVE_LOW>;	/* PB8 - panel reset */
+		power-supply = <&reg_3v3>;
+
+		display-timings {
+			timing {
+				clock-frequency = <36000000>;
+				hactive = <480>;
+				vactive = <854>;
+				hback-porch = <40>;
+				hfront-porch = <38>;
+				hsync-len = <4>;
+				vback-porch = <9>;
+				vfront-porch = <193>;
+				vsync-len = <2>;
+			};
+		};
+
+		/* Only followed from here to the host, which has one endpoint */
+		port {
+			endpoint {
 				remote-endpoint = <&dsi_out_panel>;
 			};
 		};

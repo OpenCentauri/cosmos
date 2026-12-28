@@ -1,0 +1,397 @@
+From: James Turton <james.turton@gmx.com>
+Date: Sun, 27 Dec 2026 23:00:00 +0100
+Subject: [PATCH] video: cc2: add ST7102 panel
+
+Newer Centauri Carbon 2 printers (CC2L) have a 480x854 portrait ST7102
+panel in place of the 532x300 ST77922, on the same DSI lane, reset GPIO
+and backlight.
+
+Describe each panel with its own init table and reset timing, and let the
+"panel" environment variable select the DT node. Without it the ST77922 is
+used, with the same commands and delays as before.
+
+The ST7102 values come from the stock CC2L firmware 02.01.01.07.
+---
+diff --git a/drivers/video/Kconfig b/drivers/video/Kconfig
+--- a/drivers/video/Kconfig
++++ b/drivers/video/Kconfig
+@@ -1414,12 +1414,12 @@
+ endmenu
+ 
+ config VIDEO_PANEL_SITRONIX_ST77922
+-	bool "Sitronix ST77922 MIPI-DSI panel"
++	bool "Sitronix ST77922 and ST7102 MIPI-DSI panels"
+ 	depends on VIDEO_MIPI_DSI
+ 	default y if MACH_SUN8I_R528
+ 	help
+-	  Enable support for the Sitronix ST77922 MIPI-DSI panel used on
+-	  the Elegoo Centauri Carbon 2.
++	  Enable support for the Sitronix ST77922 and ST7102 MIPI-DSI panels
++	  used on the Elegoo Centauri Carbon 2.
+ 
+ config VIDEO_SUNXI_MIPI_DSI
+ 	bool "Allwinner sun6i/sun50i MIPI-DSI host"
+diff --git a/drivers/video/panel-sitronix-st77922.c b/drivers/video/panel-sitronix-st77922.c
+--- a/drivers/video/panel-sitronix-st77922.c
++++ b/drivers/video/panel-sitronix-st77922.c
+@@ -11,18 +11,37 @@
+ #include <linux/string.h>
+ #include "sunxi/sunxi_mipi_dsi.h"
+ 
+-/* ST77922 panel driver for Elegoo Centauri Carbon 2 */
++/*
++ * Panel driver for the Elegoo Centauri Carbon 2, which ships with either a
++ * ST77922 (532x300) or, on the newer "CC2L", a ST7102 (480x854 portrait).
++ */
+ #define ST77922_PAGE_CMD1	0xF0
+ #define ST77922_PAGE_CMD2	0xF1
+ #define ST77922_PAGE_CMD3	0xF2
+ 
++#define ST77922_MAX_DATA	48
++
+ struct st77922_cmd {
+ 	u8 cmd;
+ 	u8 len;
+-	u8 data[16];
++	u8 data[ST77922_MAX_DATA];
++	u16 delay_ms;		/* wait after sending the command */
++};
++
++struct st77922_panel_desc {
++	const char *name;
++	const struct st77922_cmd *init_cmds;
++	unsigned int num_init_cmds;
++	/* Used when the DT node has no display-timings, may be NULL */
++	const struct display_timing *default_timing;
++	/* Reset line: released (0 to skip), asserted, released */
++	u16 reset_pre_ms;
++	u16 reset_assert_ms;
++	u16 reset_release_ms;
+ };
+ 
+ struct st77922_panel_priv {
++	const struct st77922_panel_desc *desc;
+ 	struct udevice *backlight;
+ 	struct gpio_desc reset;
+ 	struct udevice *host;
+@@ -101,25 +120,131 @@
+ 	{ 0xE3, 2, { 0x43, 0x43 } },
+ 	{ 0xF0, 1, { 0x00 } },
+ 	{ 0x21, 0, { 0 } },
++	{ MIPI_DCS_EXIT_SLEEP_MODE, 0, { 0 }, 120 },
++	{ MIPI_DCS_SET_DISPLAY_ON, 0, { 0 } },
++	{ MIPI_DCS_SET_TEAR_ON, 1, { MIPI_DSI_DCS_TEAR_MODE_VBLANK }, 100 },
++};
++
++/*
++ * Taken from the stock Elegoo CC2L U-Boot (firmware 02.01.01.07); there is no
++ * public datasheet. The panel sleeps, blanks and wakes inside the sequence.
++ */
++static const struct st77922_cmd st7102_init_cmds[] = {
++	{ 0x10, 0, { 0 }, 500 },
++	{ 0x28, 0, { 0 }, 700 },
++	{ 0x99, 3, { 0x71, 0x02, 0xA2 } },
++	{ 0x99, 3, { 0x71, 0x02, 0xA3 } },
++	{ 0x99, 3, { 0x71, 0x02, 0xA4 } },
++	{ 0xA4, 1, { 0x30 } },
++	{ 0xB0, 7, { 0x22, 0x6B, 0x1E, 0x75, 0x2F, 0x39, 0x43 } },
++	{ 0xB7, 2, { 0x7D, 0x7D } },
++	{ 0xBF, 2, { 0x87, 0x87 } },
++	{ 0xBA, 8, { 0x72, 0x76, 0x52, 0xD6, 0xC0, 0x20, 0x00, 0x00 } },
++	{ 0xD7, 6, { 0x00, 0x0B, 0xC6, 0x19, 0xAB, 0xAB } },
++	{ 0xA3, 32, {
++		0x51, 0x03, 0x88, 0x00, 0x44, 0x00, 0x00, 0x00, 0x00, 0x04,
++		0x5C, 0xCF, 0x00, 0x1A, 0x00, 0x45, 0x05, 0x00, 0x00, 0x00,
++		0x00, 0x46, 0x00, 0x00, 0x02, 0x20, 0x52, 0x00, 0x00, 0x00,
++		0x00, 0xFF,
++	} },
++	{ 0xA7, 48, {
++		0x19, 0x19, 0x00, 0x64, 0x40, 0x05, 0x14, 0x40, 0x00, 0x04,
++		0x03, 0xCF, 0xCF, 0x00, 0x64, 0x40, 0x23, 0x67, 0x01, 0x00,
++		0x02, 0x00, 0xCF, 0xCF, 0x00, 0x64, 0x40, 0x4B, 0x5A, 0x00,
++		0x00, 0x02, 0x01, 0xCF, 0xCF, 0x00, 0x24, 0x40, 0x69, 0x78,
++		0x00, 0x00, 0x00, 0x00, 0xCF, 0xCF, 0x00, 0x44,
++	} },
++	{ 0xA6, 44, {
++		0x30, 0x00, 0x24, 0x77, 0x36, 0x00, 0x37, 0x00, 0x5C, 0xCF,
++		0x02, 0xE4, 0x99, 0x00, 0x0B, 0x00, 0x0B, 0xCF, 0x5C, 0x02,
++		0xA4, 0x11, 0x00, 0x00, 0x00, 0x00, 0x5C, 0xCF, 0x00, 0xAC,
++		0x11, 0x00, 0x00, 0x00, 0x00, 0x5C, 0xCF, 0x00, 0x00, 0x06,
++		0x00, 0x00, 0x00, 0x00,
++	} },
++	{ 0xA7, 48, {
++		0x19, 0x19, 0x00, 0x64, 0x40, 0x05, 0x14, 0x40, 0x00, 0x04,
++		0x03, 0x5C, 0xCF, 0x00, 0x64, 0x40, 0x23, 0x67, 0x01, 0x00,
++		0x02, 0x00, 0x5C, 0xCF, 0x00, 0x64, 0x40, 0x4B, 0x5A, 0x00,
++		0x00, 0x02, 0x01, 0x5C, 0xCF, 0x00, 0x24, 0x40, 0x69, 0x78,
++		0x00, 0x00, 0x00, 0x00, 0x5C, 0xCF, 0x00, 0x44,
++	} },
++	{ 0xAC, 37, {
++		0x13, 0x10, 0x01, 0x00, 0x1C, 0x12, 0x02, 0x1B, 0x18, 0x09,
++		0x19, 0x1A, 0x1B, 0x1B, 0x18, 0x1B, 0x0B, 0x11, 0x00, 0x02,
++		0x1C, 0x0A, 0x02, 0x18, 0x18, 0x08, 0x19, 0x1A, 0x1B, 0x1B,
++		0x18, 0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 0x00,
++	} },
++	{ 0xAD, 7, { 0xCC, 0x40, 0x46, 0x11, 0x04, 0x5C, 0xCF } },
++	{ 0xE8, 14, {
++		0x30, 0x07, 0x00, 0xEB, 0xEB, 0x9C, 0x00, 0xE2, 0x04, 0x00,
++		0x00, 0x00, 0x00, 0xEF,
++	} },
++	{ 0xE9, 9, { 0x3C, 0x7F, 0x08, 0x0C, 0x1A, 0x7A, 0x22, 0x1A, 0x33 } },
++	{ 0x75, 2, { 0x03, 0x04 } },
++	{ 0xE7, 33, {
++		0x8B, 0x3C, 0x00, 0x0C, 0xF0, 0x5D, 0x00, 0x5D, 0x05, 0x5D,
++		0x00, 0x5D, 0x00, 0xFF, 0x00, 0x08, 0x7B, 0x00, 0x00, 0xC8,
++		0x6A, 0x5A, 0x08, 0x1A, 0x3C, 0x00, 0x91, 0x01, 0xCC, 0x01,
++		0x7F, 0xF0, 0x22,
++	} },
++	{ 0xC8, 37, {
++		0x00, 0x00, 0x31, 0x4E, 0x76, 0x00, 0xAE, 0x03, 0xF5, 0x06,
++		0x11, 0x51, 0x07, 0xBF, 0x03, 0x22, 0x0D, 0x01, 0x4D, 0x01,
++		0x22, 0x88, 0x0F, 0xCB, 0x0B, 0x33, 0x2A, 0x0B, 0x76, 0x0D,
++		0xF3, 0xAF, 0x0F, 0xD8, 0xF4, 0x03, 0xFF,
++	} },
++	{ 0xC9, 37, {
++		0x00, 0x00, 0x31, 0x4E, 0x76, 0x00, 0xAE, 0x03, 0xF5, 0x06,
++		0x11, 0x51, 0x07, 0xBF, 0x03, 0x22, 0x0D, 0x01, 0x4D, 0x01,
++		0x22, 0x88, 0x0F, 0xCB, 0x0B, 0x33, 0x2A, 0x0B, 0x76, 0x0D,
++		0xF3, 0xAF, 0x0F, 0xD8, 0xF4, 0x03, 0xFF,
++	} },
++	{ 0x99, 3, { 0x71, 0x02, 0x00 } },
++	{ 0x35, 1, { 0x00 } },
++	{ 0x11, 0, { 0 }, 700 },
++	{ 0x29, 0, { 0 }, 700 },
++	{ 0x35, 0, { 0 } },
++};
++
++static const struct st77922_panel_desc st77922_desc = {
++	.name = "st77922",
++	.init_cmds = st77922_init_cmds,
++	.num_init_cmds = ARRAY_SIZE(st77922_init_cmds),
++	.default_timing = &st77922_default_timing,
++	.reset_assert_ms = 20,
++	.reset_release_ms = 220,
++};
++
++static const struct st77922_panel_desc st7102_desc = {
++	.name = "st7102",
++	.init_cmds = st7102_init_cmds,
++	.num_init_cmds = ARRAY_SIZE(st7102_init_cmds),
++	.reset_pre_ms = 150,
++	.reset_assert_ms = 300,
++	.reset_release_ms = 700,
+ };
+ 
+-static int st77922_send_init_sequence(struct mipi_dsi_device *dsi)
++static int st77922_send_init_sequence(struct mipi_dsi_device *dsi,
++				      const struct st77922_panel_desc *desc)
+ {
+ 	int i, ret;
+-	u8 buf[17];
++	u8 buf[1 + ST77922_MAX_DATA];
+ 
+-	for (i = 0; i < ARRAY_SIZE(st77922_init_cmds); i++) {
+-		const struct st77922_cmd *c = &st77922_init_cmds[i];
++	for (i = 0; i < desc->num_init_cmds; i++) {
++		const struct st77922_cmd *c = &desc->init_cmds[i];
+ 
+ 		buf[0] = c->cmd;
+ 		memcpy(&buf[1], c->data, c->len);
+ 
+ 		ret = mipi_dsi_dcs_write_buffer(dsi, buf, c->len + 1);
+ 		if (ret < 0) {
+-			dev_err(dsi->dev, "st77922 init cmd 0x%02x failed: %d\n",
+-				c->cmd, ret);
++			dev_err(dsi->dev, "%s init cmd 0x%02x failed: %d\n",
++				desc->name, c->cmd, ret);
+ 			return ret;
+ 		}
++
++		if (c->delay_ms)
++			mdelay(c->delay_ms);
+ 	}
+ 
+ 	return 0;
+@@ -132,9 +257,10 @@
+ 	struct st77922_panel_priv *priv = dev_get_priv(dev);
+ 	struct mipi_dsi_panel_plat *plat = dev_get_plat(dev);
+ 	struct mipi_dsi_device *dsi = &priv->device;
++	const struct st77922_panel_desc *desc = priv->desc;
+ 	int ret;
+ 
+-	printf("st77922: enable_backlight entry\n");
++	printf("st77922: enable_backlight entry (%s)\n", desc->name);
+ 	ret = uclass_get_device(UCLASS_DSI_HOST, 0, &priv->host);
+ 	if (ret) {
+ 		printf("st77922: no dsi host: %d\n", ret);
+@@ -147,7 +273,7 @@
+ 		printf("st77922: no mipi_dsi_host\n");
+ 		return -ENODEV;
+ 	}
+-	strlcpy(dsi->name, "st77922", sizeof(dsi->name));
++	strlcpy(dsi->name, desc->name, sizeof(dsi->name));
+ 	dsi->channel = 0;
+ 	dsi->lanes = plat->lanes;
+ 	dsi->format = plat->format;
+@@ -187,11 +313,14 @@
+ 
+ 	/* Active-low reset: assert, hold, release. */
+ 	printf("st77922: panel reset pulse\n");
++	if (desc->reset_pre_ms) {
++		dm_gpio_set_value(&priv->reset, false);
++		mdelay(desc->reset_pre_ms);
++	}
+ 	dm_gpio_set_value(&priv->reset, true);
+-	mdelay(20);
++	mdelay(desc->reset_assert_ms);
+ 	dm_gpio_set_value(&priv->reset, false);
+-	mdelay(120);
+-	mdelay(100);
++	mdelay(desc->reset_release_ms);
+ 
+ 	ret = sunxi_mipi_dsi_start_hs_clock(priv->host);
+ 	if (ret)
+@@ -199,26 +328,7 @@
+ 	mdelay(100);
+ 
+ 	printf("st77922: sending init sequence\n");
+-	ret = st77922_send_init_sequence(dsi);
+-	if (ret)
+-		return ret;
+-
+-	ret = mipi_dsi_dcs_exit_sleep_mode(dsi);
+-	if (ret < 0)
+-		return ret;
+-	mdelay(120);
+-
+-	printf("st77922: display on\n");
+-	ret = mipi_dsi_dcs_set_display_on(dsi);
+-	if (ret < 0)
+-		return ret;
+-
+-	ret = mipi_dsi_dcs_set_tear_on(dsi, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
+-	if (ret < 0)
+-		return ret;
+-	mdelay(100);
+-
+-	return 0;
++	return st77922_send_init_sequence(dsi, desc);
+ }
+ 
+ static int st77922_panel_set_backlight(struct udevice *dev, int percent)
+@@ -240,12 +350,16 @@
+ static int st77922_panel_get_display_timing(struct udevice *dev,
+ 					    struct display_timing *timings)
+ {
++	struct st77922_panel_priv *priv = dev_get_priv(dev);
+ 	int ret;
+ 
+ 	ret = fdtdec_decode_display_timing(gd->fdt_blob, dev_of_offset(dev),
+ 					   0, timings);
+-	if (ret)
+-		memcpy(timings, &st77922_default_timing, sizeof(*timings));
++	if (ret) {
++		if (!priv->desc->default_timing)
++			return ret;
++		memcpy(timings, priv->desc->default_timing, sizeof(*timings));
++	}
+ 
+ 	return 0;
+ }
+@@ -258,6 +372,8 @@
+ 
+ 	printf("panel of_to_plat start\n"); // ponytail: debug
+ 
++	priv->desc = (const struct st77922_panel_desc *)dev_get_driver_data(dev);
++
+ 	plat->lanes = 1;
+ 	plat->format = MIPI_DSI_FMT_RGB888;
+ 	plat->mode_flags = MIPI_DSI_MODE_VIDEO |
+@@ -298,7 +414,8 @@
+ };
+ 
+ static const struct udevice_id st77922_panel_ids[] = {
+-	{ .compatible = "sitronix,st77922" },
++	{ .compatible = "sitronix,st77922", .data = (ulong)&st77922_desc },
++	{ .compatible = "sitronix,st7102", .data = (ulong)&st7102_desc },
+ 	{ }
+ };
+ 
+diff --git a/drivers/video/sunxi/sunxi_de2.c b/drivers/video/sunxi/sunxi_de2.c
+--- a/drivers/video/sunxi/sunxi_de2.c
++++ b/drivers/video/sunxi/sunxi_de2.c
+@@ -24,9 +24,9 @@
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+ enum {
+-	/* Maximum LCD size we support */
+-	LCD_MAX_WIDTH		= 532,
+-	LCD_MAX_HEIGHT		= 300,
++	/* Largest LCD we support (ST7102, portrait), sizes the framebuffer */
++	LCD_MAX_WIDTH		= 480,
++	LCD_MAX_HEIGHT		= 854,
+ 	LCD_MAX_LOG2_BPP	= VIDEO_BPP32,
+ };
+ 
+diff --git a/drivers/video/sunxi/sunxi_lcd.c b/drivers/video/sunxi/sunxi_lcd.c
+--- a/drivers/video/sunxi/sunxi_lcd.c
++++ b/drivers/video/sunxi/sunxi_lcd.c
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include <display.h>
++#include <env.h>
+ #include <log.h>
+ #include <panel.h>
+ #include <video_bridge.h>
+@@ -346,6 +347,32 @@
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_VIDEO_SUNXI_MIPI_DSI
++/*
++ * The board may carry one of several panels, each with its own DT node. The
++ * "panel" environment variable names the fitted one, e.g. panel=st7102. Use
++ * the ST77922 if it is unset or has no matching node.
++ */
++static ofnode sunxi_lcd_find_dsi_panel(void)
++{
++	const char *name = env_get("panel");
++	char compat[32];
++	ofnode panel;
++
++	if (name && *name) {
++		snprintf(compat, sizeof(compat), "sitronix,%s", name);
++		panel = ofnode_by_compatible(ofnode_null(), compat);
++		if (ofnode_valid(panel)) {
++			printf("sunxi_lcd: using panel %s\n", name);
++			return panel;
++		}
++		printf("sunxi_lcd: unknown panel '%s', using st77922\n", name);
++	}
++
++	return ofnode_by_compatible(ofnode_null(), "sitronix,st77922");
++}
++#endif
++
+ static int sunxi_lcd_probe(struct udevice *dev)
+ {
+ 	struct udevice *cdev;
+@@ -360,13 +387,13 @@
+ #ifdef CONFIG_VIDEO_SUNXI_MIPI_DSI
+ 	if (ofnode_device_is_compatible(dev_ofnode(dev),
+ 					"allwinner,sun20i-d1-tcon-lcd")) {
+-		ofnode panel = ofnode_by_compatible(ofnode_null(),
+-						    "sitronix,st77922");
++		ofnode panel = sunxi_lcd_find_dsi_panel();
++
+ 		if (ofnode_valid(panel)) {
+-			printf("found st77922 panel node\n"); // ponytail: debug
++			printf("found DSI panel node\n"); // ponytail: debug
+ 			return sunxi_lcd_read_panel_dt(dev, panel);
+ 		}
+-		printf("st77922 panel node NOT found\n"); // ponytail: debug
++		printf("DSI panel node NOT found\n"); // ponytail: debug
+ 	}
+ #endif
+ 
