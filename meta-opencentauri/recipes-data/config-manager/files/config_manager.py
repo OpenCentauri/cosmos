@@ -15,6 +15,7 @@ VALIDATORS = {
     'extras': {
         'elegoo_canvas': ['False', 'True'],
         'enclosed': ['False', 'True'],
+        'new_screen': ['False', 'True'],
     },
     'camera': {
         'resolution': ['640x360', '864x480', '1280x720'],

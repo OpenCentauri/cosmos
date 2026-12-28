@@ -23,8 +23,10 @@ case "$1" in
         echo "Detecting Centauri Carbon 2 hardware..."
         machine_type="$(fw_printenv -n machine_type 2>/dev/null)" || machine_type=""
         case "$machine_type" in
-            centauri-carbon-2|centauri-carbon-2-l) enclosed=True ;;
-            centauri-2|centauri-2-l) enclosed=False ;;
+            centauri-carbon-2)   enclosed=True;  new_screen=False ;;
+            centauri-carbon-2-l) enclosed=True;  new_screen=True ;;
+            centauri-2)          enclosed=False; new_screen=False ;;
+            centauri-2-l)        enclosed=False; new_screen=True ;;
             *)
                 # Fall back to the active-low chamber light presence signal.
                 chamber_light="$(gpioget --numeric --chip gpiochip0 38)"
@@ -36,6 +38,12 @@ case "$1" in
                         exit 1
                         ;;
                 esac
+
+                new_screen=False
+                if [ "$(probe-panel)" = st7102 ]; then
+                    new_screen=True
+                    fw_setenv panel st7102 || echo "Failed to set the panel variable" >&2
+                fi
                 ;;
         esac
 
@@ -54,8 +62,9 @@ case "$1" in
         [ "$hardware" != canvas ] || canvas=True
 
         config-manager extras enclosed "$enclosed" > /dev/null
+        config-manager extras new_screen "$new_screen" > /dev/null
         config-manager extras elegoo_canvas "$canvas" > /dev/null
-        echo "Detected enclosed=$enclosed, elegoo_canvas=$canvas ($hardware)."
+        echo "Detected enclosed=$enclosed, new_screen=$new_screen, elegoo_canvas=$canvas ($hardware)."
         touch "$MARKER"
         ;;
     stop)

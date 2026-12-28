@@ -16,8 +16,13 @@ case "$machine_type" in
     centauri-2-l)        FW_URL="$C2L_URL" ;;
     *)
         ENCLOSED="$(config-manager extras enclosed 2>/dev/null)"
-        if [ "$ENCLOSED" = "True" ]; then
+        NEW_SCREEN="$(config-manager extras new_screen 2>/dev/null)"
+        if [ "$ENCLOSED" = "True" ] && [ "$NEW_SCREEN" = "True" ]; then
+            FW_URL="$CC2L_URL"
+        elif [ "$ENCLOSED" = "True" ]; then
             FW_URL="$CC2_URL"
+        elif [ "$NEW_SCREEN" = "True" ]; then
+            FW_URL="$C2L_URL"
         else
             FW_URL="$C2_URL"
         fi
