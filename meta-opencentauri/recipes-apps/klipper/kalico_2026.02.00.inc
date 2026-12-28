@@ -19,9 +19,9 @@ SRC_URI = "git://github.com/KalicoCrew/kalico.git;protocol=https;branch=main \
     file://canvas_rfid.py;subdir=${BP}/klippy/extras \
     file://canvas_filament_sensor.py;subdir=${BP}/klippy/extras \
 "
-SRCREV = "122c70c8c04bed1c97f316b76650bdfdc192b7ab"
+SRCREV = "d13618c659f49b1a9235c80a5b16fc4cc6967952"
 
-PR = "r24"
+PR = "r25"
 
 DEPENDS = " \
     python3-native \
