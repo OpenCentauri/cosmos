@@ -22,9 +22,9 @@ SRC_URI = " \
     file://0001-Webcam-allow-ports-in-local-url.patch \
 "
 
-SRCREV = "9e676eba6b02661a4dfa3ec6e7ac3f3504498e6d"
+SRCREV = "573c6c43380ba9761a9736ffaba6c573cb8fd16c"
 
-PR = "r3"
+PR = "r4"
 
 inherit python3native update-rc.d
 
