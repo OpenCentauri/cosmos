@@ -329,6 +329,8 @@ class CanvasRFID:
         self.failed_uid = None
         self.uid = uid
         self.filament = self.openrfid.identify(uid, pages)
+        if self.filament is not None:
+            self.filament["uid"] = uid
         if self.filament is None:
             self.tag_error = "unrecognised"
             self._respond("tag %s: unrecognised tag" % (uid,))
