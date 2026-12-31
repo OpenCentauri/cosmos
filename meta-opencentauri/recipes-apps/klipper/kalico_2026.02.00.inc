@@ -17,12 +17,13 @@ SRC_URI = "git://github.com/KalicoCrew/kalico.git;protocol=https;branch=main \
     file://0006-Add-support-for-hifi4.patch \
     file://0007-Add-HX711s-load-cell-probe-driver.patch \
     file://0008-motion_queuing-Generate-steps-further-ahead.patch \
+    file://0009-heaters-Skip-PWM-updates-that-would-arrive-too-late.patch \
     file://canvas_rfid.py;subdir=${BP}/klippy/extras \
     file://canvas_filament_sensor.py;subdir=${BP}/klippy/extras \
 "
 SRCREV = "122c70c8c04bed1c97f316b76650bdfdc192b7ab"
 
-PR = "r26"
+PR = "r27"
 
 DEPENDS = " \
     python3-native \

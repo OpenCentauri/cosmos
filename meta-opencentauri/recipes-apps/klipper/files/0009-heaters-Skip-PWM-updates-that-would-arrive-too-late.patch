@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: James Turton <james.turton@gmx.com>
+Date: Thu, 31 Dec 2026 11:37:04 +0100
+Subject: [PATCH] heaters: Skip PWM updates that would arrive too late
+
+If the host stalls, a temperature reading can be handled so late that the
+heater update based on it is already in the past. Sending it shuts down the
+MCU with "Timer too close". Drop the update instead and let the next reading
+send a new one. The heater max_duration check on the MCU still applies.
+---
+ klippy/extras/heaters.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/klippy/extras/heaters.py b/klippy/extras/heaters.py
+index a38a67d..28f4d8d 100644
+--- a/klippy/extras/heaters.py
++++ b/klippy/extras/heaters.py
+@@ -206,6 +206,10 @@ class Heater:
+             # No significant change in value - can suppress update
+             return
+         pwm_time = read_time + self.pwm_delay
++        mcu = self.mcu_pwm.get_mcu()
++        est_print_time = mcu.estimated_print_time(self.reactor.monotonic())
++        if pwm_time < est_print_time + mcu.min_schedule_time():
++            return
+         self.next_pwm_time = (
+             pwm_time
+             + MAX_HEAT_TIME
