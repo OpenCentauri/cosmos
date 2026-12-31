@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: James Turton <james.turton@gmx.com>
+Date: Thu, 31 Dec 2026 11:37:04 +0100
+Subject: [PATCH] motion_queuing: Generate steps further ahead
+
+Keep 0.75 to 1.0 seconds of steps queued instead of 0.45 to 0.7 seconds, so
+that a short host stall while printing doesn't run the MCUs out of steps.
+---
+ klippy/extras/motion_queuing.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/klippy/extras/motion_queuing.py b/klippy/extras/motion_queuing.py
+index 850afa8..88529d0 100644
+--- a/klippy/extras/motion_queuing.py
++++ b/klippy/extras/motion_queuing.py
+@@ -11,8 +11,8 @@ from .danger_options import get_danger_options
+
+ BGFLUSH_LOW_TIME = 0.200
+ BGFLUSH_HIGH_TIME = 0.400
+-BGFLUSH_SG_LOW_TIME = 0.450
+-BGFLUSH_SG_HIGH_TIME = 0.700
++BGFLUSH_SG_LOW_TIME = 0.750
++BGFLUSH_SG_HIGH_TIME = 1.000
+ BGFLUSH_EXTRA_TIME = 0.250
+
+ MOVE_HISTORY_EXPIRE = 30.0
