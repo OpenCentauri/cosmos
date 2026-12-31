@@ -21,7 +21,7 @@ SRC_URI = "git://github.com/KalicoCrew/kalico.git;protocol=https;branch=main \
 "
 SRCREV = "122c70c8c04bed1c97f316b76650bdfdc192b7ab"
 
-PR = "r24"
+PR = "r25"
 
 DEPENDS = " \
     python3-native \
