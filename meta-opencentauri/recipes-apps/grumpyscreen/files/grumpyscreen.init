@@ -52,6 +52,10 @@ case "$1" in
             echo "Failed to update Grumpyscreen config version state"
             exit 1
         fi
+        size="$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)"
+        if [ "$size" = "480,854" ]; then
+            sed -i 's/^display_rotate:.*/display_rotate: 1/' "$CONFIG_FILE"
+        fi
         start-stop-daemon -S -b -m -p "$PIDFILE" -x "$GRUMPYSCREEN_EXEC"
         ;;
     stop)

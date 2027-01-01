@@ -4,10 +4,15 @@ SRC_URI += " \
     file://psplash-bar.png \
 "
 SPLASH_IMAGES = " \
-    file://cosmos_xmas.png;outsuffix=default \
+    file://cosmos_1.png;outsuffix=default \
 "
+SPLASH_IMAGES:append:centauri-carbon-2 = " \
+    file://cosmos_1_large.png;outsuffix=large \
+"
+RDEPENDS:${PN}:append:centauri-carbon-2 = " psplash-large"
+PACKAGE_ARCH = "${MACHINE_ARCH}"
 
-PR = "r3"
+PR = "r4"
 
 do_compile:prepend() {
     import subprocess
