@@ -35,8 +35,8 @@ fi
 
 splash=/usr/bin/psplash-default
 rotation=0
-size="$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)"
-if [ "$size" = "480,854" ]; then
+panel="$(fw_printenv -n panel 2>/dev/null)"
+if [ "$panel" = "st7102" ]; then
     splash=/usr/bin/psplash-large
     rotation=90
 fi
