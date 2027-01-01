@@ -9,6 +9,10 @@ SRC_URI = " \
     file://magic.bin \
 "
 
+SRC_URI:append:centauri-carbon-2 = " \
+    file://bootlogo_large.bmp \
+"
+
 S = "${UNPACKDIR}"
 
 do_install() {
@@ -17,7 +21,15 @@ do_install() {
     install -m 0644 ${S}/magic.bin ${D}/boot-resource/magic.bin
 }
 
+do_install:append:centauri-carbon-2() {
+    install -m 0644 ${S}/bootlogo_large.bmp ${D}/boot-resource/bootlogo_large.bmp
+}
+
 FILES:${PN} = " \
     /boot-resource/bootlogo.bmp \
     /boot-resource/magic.bin \
+"
+
+FILES:${PN}:append:centauri-carbon-2 = " \
+    /boot-resource/bootlogo_large.bmp \
 "

@@ -106,7 +106,7 @@ software =
                 },
                 {
                     name = "preboot";
-                    value = "load mmc 1:${boot_resource_part} 0x43000000 bootlogo.bmp; bmp display 0x43000000; usb start";
+                    value = "if test \"${panel}\" = \"st7102\"; then load mmc 1:${boot_resource_part} 0x43000000 bootlogo_large.bmp; else load mmc 1:${boot_resource_part} 0x43000000 bootlogo.bmp; fi; bmp display 0x43000000; usb start";
                 },
                 {
                     name = "stdin";
@@ -224,7 +224,7 @@ software =
                 },
                 {
                     name = "preboot";
-                    value = "load mmc 1:${boot_resource_part} 0x43000000 bootlogo.bmp; bmp display 0x43000000; usb start";
+                    value = "if test \"${panel}\" = \"st7102\"; then load mmc 1:${boot_resource_part} 0x43000000 bootlogo_large.bmp; else load mmc 1:${boot_resource_part} 0x43000000 bootlogo.bmp; fi; bmp display 0x43000000; usb start";
                 },
                 {
                     name = "stdin";

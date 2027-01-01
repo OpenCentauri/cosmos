@@ -23,8 +23,10 @@ case "$1" in
         echo "Detecting Centauri Carbon 2 hardware..."
         machine_type="$(fw_printenv -n machine_type 2>/dev/null)" || machine_type=""
         case "$machine_type" in
-            centauri-carbon-2) enclosed=True ;;
-            centauri-2) enclosed=False ;;
+            centauri-carbon-2)   enclosed=True ;;
+            centauri-carbon-2-l) enclosed=True ;;
+            centauri-2)          enclosed=False ;;
+            centauri-2-l)        enclosed=False ;;
             *)
                 # Fall back to the active-low chamber light presence signal.
                 chamber_light="$(gpioget --numeric --chip gpiochip0 38)"
@@ -36,6 +38,10 @@ case "$1" in
                         exit 1
                         ;;
                 esac
+
+                if [ "$(probe-panel)" = st7102 ]; then
+                    fw_setenv panel st7102 || echo "Failed to set the panel variable" >&2
+                fi
                 ;;
         esac
 
